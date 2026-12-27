@@ -223,6 +223,7 @@ class LeanLSP:
             msg = self._q.get(timeout=max(0.01, timeout))
         except queue.Empty:
             if not self.alive():
+                self.close()
                 raise LeanLSPError("Lean 语言服务器已退出。")
             return
         self._handle(msg)
@@ -243,6 +244,7 @@ class LeanLSP:
         while rid not in self._responses:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                self.close()  # 超时视为会话卡死，关闭后下次调用重启
                 raise LeanLSPError(f"Lean 语言服务器在 {timeout:.0f}s 内未响应 {method}。")
             self._pump(min(0.5, remaining))
         resp = self._responses.pop(rid)
@@ -292,6 +294,7 @@ class LeanLSP:
             if done and (have or (uri in self._diagnostics and self._diag_version.get(uri) is None)):
                 return
             if time.monotonic() >= deadline:
+                self.close()  # 释放卡在导入 / 编译中的进程，下次调用重启
                 raise LeanLSPError(
                     f"Lean 在 {timeout:.0f}s 内未完成文件处理。可能原因：依赖未构建（先运行 lean_build 或 lake exe cache get），或文件过大。"
                 )
