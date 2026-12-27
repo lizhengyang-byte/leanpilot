@@ -45,7 +45,7 @@ Lean 工具层：智能体可直接看见证明状态，不再只靠整文件 `l
   - 自动在 PATH 与 `~/.elan/bin` 中查找 `lean` / `lake`
 - **系统提示词**：补充 Lean 工具说明与标准流程（read → edit → lean_step → lean_check / lean_build）
 - **确认闸门**：`lean_build`、`lean_check` 与 write / edit / bash 同列，交互模式需确认
-- **测试**：新增 12 项 Lean 解析单测 + 真实 Lean 4 集成测试（未安装 Lean 自动跳过）；总计 59 项
+- **测试**：新增 12 项 Lean 测试（解析单测 + 真实 Lean 4 集成测试，未安装 Lean 自动跳过）；总计 59 项
 
 ### 验证
 
