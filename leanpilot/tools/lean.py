@@ -2,13 +2,14 @@
 
 - lean_build、lean_check：调用 lake / lean 命令，解析文本诊断
 - lean_diagnostics、lean_goal：走 Lean 自带 LSP（lean --server）
-- lean_step：临时插入一行 tactic 试跑，取执行后的剩余目标与新增诊断（不写回原文件）
+- lean_step：临时插入 / 替换一行 tactic 试跑，取执行后的剩余目标与新增诊断（不写回原文件）
 """
 
 from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess
 import time
 
@@ -103,14 +104,32 @@ def _format_cli_result(kind: str, rc: int | None, elapsed: float, diags: list[di
 
 
 def _run(cmd: list[str], cwd: str, timeout: int) -> tuple[int | None, float, str]:
+    """运行子进程并合并输出；超时时连同子进程组一并终止（避免遗留 lean 进程）。"""
     start = time.monotonic()
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        start_new_session=(os.name == "posix"),
+    )
     try:
-        proc = subprocess.run(
-            cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout
-        )
-        return proc.returncode, time.monotonic() - start, _decode(proc.stdout or b"")
-    except subprocess.TimeoutExpired as exc:
-        return None, time.monotonic() - start, _decode(exc.output or b"")
+        out, _ = proc.communicate(timeout=timeout)
+        return proc.returncode, time.monotonic() - start, _decode(out or b"")
+    except subprocess.TimeoutExpired:
+        if os.name == "posix":
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except OSError:
+                proc.kill()
+        else:
+            proc.kill()
+        try:
+            out, _ = proc.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            out = b""
+        return None, time.monotonic() - start, _decode(out or b"")
 
 
 # ---------------------------------------------------------------- 工具实现
@@ -219,13 +238,18 @@ def lean_goal(ctx: ToolContext, path: str, line: int, column: int = 1, timeout: 
     return f"{p.name}:{ln}:{col} 证明目标（{len(goals)} 个）：\n{rendered}"
 
 
-def lean_step(ctx: ToolContext, path: str, line: int, tactic: str, column: int = 1, timeout: int = 120) -> str:
+def lean_step(
+    ctx: ToolContext, path: str, line: int, tactic: str, mode: str = "insert", timeout: int = 120
+) -> str:
     p = _resolve(ctx, path)
     if not p.exists():
         return f"错误：文件不存在：{p}"
     tac = str(tactic).strip()
     if not tac or "\n" in tac:
         return "错误：tactic 必须是单行非空文本。"
+    how = str(mode or "insert").strip().lower()
+    if how not in ("insert", "replace"):
+        return "错误：mode 只能是 insert（插入到该行之后）或 replace（替换该行）。"
     source = p.read_text(encoding="utf-8", errors="replace")
     lines = source.splitlines()
     try:
@@ -236,14 +260,24 @@ def lean_step(ctx: ToolContext, path: str, line: int, tactic: str, column: int =
         return f"错误：line={line} 超出文件行数（1–{len(lines)}）。为防止插错位置，本工具不自动纠正。"
 
     target = lines[idx - 1]
-    indent = len(target) - len(target.lstrip(" "))
-    if target.rstrip().endswith("by"):
-        indent += 2
-    pad = " " * indent
-    inserted = f"{pad}{tac}"
-    new_lines = lines[:idx] + [inserted] + lines[idx:]
-    probe_line = idx + 1  # 1 起始：插入行
-    probe_col = indent + len(tac) + 1
+    if how == "replace":
+        indent = len(target) - len(target.lstrip(" "))
+        pad = " " * indent
+        inserted = f"{pad}{tac}"
+        new_lines = lines[: idx - 1] + [inserted] + lines[idx:]
+        probe_line = idx
+        probe_col = indent + len(tac) + 1
+        header = f"已在第 {probe_line} 行用 tactic 替换并试跑：{tac}（缩进 {indent}，不写回原文件）"
+    else:
+        indent = len(target) - len(target.lstrip(" "))
+        if target.rstrip().endswith("by"):
+            indent += 2
+        pad = " " * indent
+        inserted = f"{pad}{tac}"
+        new_lines = lines[:idx] + [inserted] + lines[idx:]
+        probe_line = idx + 1  # 1 起始：插入行
+        probe_col = indent + len(tac) + 1
+        header = f"已在第 {probe_line} 行试跑 tactic：{tac}（缩进 {indent}，不写回原文件）"
 
     tmp = p.parent / f".leanpilot_step_{p.stem}.lean"
     tmp.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
@@ -259,7 +293,7 @@ def lean_step(ctx: ToolContext, path: str, line: int, tactic: str, column: int =
         except OSError:
             pass
 
-    out = [f"已在第 {probe_line} 行试跑 tactic：{tac}（缩进 {indent}，不写回原文件）"]
+    out = [header]
     goals = (goal or {}).get("goals") or []
     rendered = _clean_rendered((goal or {}).get("rendered") or "")
     if not goals or rendered in ("", "no goals"):
@@ -282,6 +316,15 @@ def lean_step(ctx: ToolContext, path: str, line: int, tactic: str, column: int =
             out.append(f"- …（另有 {len(after) - 10} 条未列出）")
     else:
         out.append("插入行及之后：无错误、无警告。")
+    if how == "insert" and any(
+        d["range"]["start"]["line"] + 1 == probe_line
+        and d.get("severity") == 1
+        and "no goals to be solved" in (d.get("message") or "").lower()
+        for d in diags
+    ):
+        out.append(
+            "提示：插入行执行前目标已闭合（锚点行本身已结束目标，如 sorry / skip），请改用 mode=replace 替换目标行，或改在更早的目标行之后插入。"
+        )
     return "\n".join(out)
 
 
@@ -351,15 +394,16 @@ LEAN_TOOLS: list[Tool] = [
     Tool(
         name="lean_step",
         description=(
-            "试跑一步 tactic：把 tactic 作为新行插入到指定行之后（缩进跟随该行；行尾为 `by` 时多缩进 2 格），"
-            "经语言服务器返回执行后的剩余目标与新增诊断，不修改原文件。适合在不落盘试错。"
+            "试跑一步 tactic，不修改原文件。mode=insert（默认）把 tactic 作为新行插入到指定行之后（缩进跟随该行；行尾为 `by` 时多缩进 2 格）；"
+            "mode=replace 用 tactic 替换指定行（用于替换 sorry / skip / 已有失败 tactic）。经语言服务器返回执行后的剩余目标与新增诊断。"
         ),
         parameters={
             "type": "object",
             "properties": {
                 "path": {"type": "string", "description": "Lean 文件路径"},
-                "line": {"type": "integer", "description": "在这一行之后插入 tactic（从 1 开始）"},
+                "line": {"type": "integer", "description": "锚点行号（从 1 开始）：insert 为在其后插入，replace 为替换该行"},
                 "tactic": {"type": "string", "description": "要试跑的单行 tactic"},
+                "mode": {"type": "string", "enum": ["insert", "replace"], "description": "insert=插入到该行之后（默认）；replace=替换该行"},
                 "timeout": {"type": "integer", "description": "最长等待秒数，默认 120"},
             },
             "required": ["path", "line", "tactic"],
