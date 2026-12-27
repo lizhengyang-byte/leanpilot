@@ -4,19 +4,20 @@
 
 从零编写，不基于任何现有 Coding Agent 框架或扩展包；运行时零第三方依赖（只用 Python 标准库）。
 
-当前版本 **v0.5.0**：内核六个工具（文件读写改、终端执行、联网检索），Lean 工具层六个工具（构检、诊断、目标、单步试跑、定理检索），论文工具两个（论文检索、LaTeX 源定理清单与 Mathlib 候选匹配），长程编排两个（蓝图、独立验证门）。共十六个工具。
+当前版本 **v0.6.0**：内核六个工具（文件读写改、终端执行、联网检索），Lean 工具层六个工具（构检、诊断、目标、单步试跑、定理检索），论文工具两个（论文检索、LaTeX 源定理清单与 Mathlib 候选匹配），长程编排两个（蓝图、独立验证门）。共十六个工具。
 
 ## 特性
 
 - **六个内置工具**：`read` / `write` / `edit` / `bash` / `web_search` / `web_fetch`
 - **Lean 工具层（六个）**：`lean_build` / `lean_check` / `lean_diagnostics` / `lean_goal` / `lean_step` / `lean_search`。前五个经 `lake` / `lean` 命令与 Lean 自带语言服务器（`lean --server`）工作，需本机已安装 Lean 4 工具链（推荐 elan，`lean` / `lake` 在 PATH 或 `~/.elan/bin`）；`lean_search` 走本地源码 + LeanSearch + Loogle，无需 Lean 环境
 - **论文工具（两个）**：`paper_search` / `paper_theorems`。检索走 arXiv（主）与 Semantic Scholar（备选）；定理抽取下载 arXiv LaTeX e-print 源（tar / gzip / 单 tex），解析 theorem / lemma / definition 等环境，可选 `match_mathlib=true` 用 LeanSearch 匹配候选 Mathlib 声明
-- **长程编排（两个）**：`blueprint` 蓝图（节点、依赖、状态持久化到 JSON；`next` 按依赖自底向上调度；`status` 看进度、断点续传）；`lean_verify` 独立验证门（整文件 / 目标定理 sorry、自定义 axiom、`#print axioms` 公理合规、与蓝图陈述逐字比对）
+- **长程编排（两个）**：`blueprint` 蓝图（节点、依赖、状态持久化到 JSON；`next` 按依赖自底向上调度；`status` 看进度、断点续传）；`lean_verify` 独立验证门（整文件 / 目标定理 sorry、自定义 axiom、`#print axioms` 公理合规、与蓝图陈述逐字比对；只传 `blueprint` 时按蓝图 proved 节点逐文件做工程级验收并汇总）
 - **双接口**：OpenAI 兼容（`/chat/completions`，适用 DeepSeek、通义、Kimi、GLM、vLLM 等）与 Anthropic（`/v1/messages`）
 - **跨平台终端**：Linux / macOS 用 `bash`，Windows PowerShell 下自动改用 `powershell -Command`
 - **安全确认**：交互模式下 `write` / `edit` / `bash` / `lean_build` / `lean_check` 逐项询问；`-y` 跳过
 - **用量可见**：每轮结束显示本轮与累计 token 用量，便于控制费用
-- **上下文保护**：单个工具结果硬截断；历史过长时自动压缩最早的过长工具输出
+- **上下文保护**：单个工具结果硬截断；历史过长时自动压缩最早的过长工具输出；连续相同工具调用第 3 次起拦截（防刷 token）
+- **接口稳健**：模型接口遇 429 / 5xx 瞬态错误自动重试（最多 3 次，优先 Retry-After，上限 10 秒）
 - **联网检索可降级**：`web_search` 按 Tavily → Brave → DuckDuckGo → 必应 顺序自动尝试，无密钥也能用；`web_fetch` 抽取网页正文纯文本
 
 ## 安装
@@ -107,7 +108,7 @@ leanpilot -p "在 demo 目录新建 hello.txt 写入 hello，并读回来确认"
 | `--max-steps N` | 单轮最多调用模型的次数，默认 30 |
 | `--max-tokens N` | 单次回复的最大 token 数 |
 
-交互模式内置命令：`/clear` 清空上下文与用量统计，`/help` 帮助，`/exit` 退出（或 `Ctrl-D`）。
+交互模式内置命令：`/clear` 清空上下文与用量统计，`/status` 查看模型、用量与当前蓝图进度，`/help` 帮助，`/exit` 退出（或 `Ctrl-D`）。
 
 ## 内置工具
 
@@ -128,7 +129,7 @@ leanpilot -p "在 demo 目录新建 hello.txt 写入 hello，并读回来确认"
 | `paper_search` | 论文检索 | `source=auto`（默认，先 arXiv 后 Semantic Scholar）/ `arxiv` / `s2`；返回标题、作者、年份、链接、摘要；可选 `SEMANTIC_SCHOLAR_API_KEY`；地址可用 `LEANPILOT_ARXIV_API_URL` / `LEANPILOT_S2_URL` 覆盖 |
 | `paper_theorems` | 论文定理清单 | `target` 为 arXiv id / arxiv.org 链接 / 本地 `.tex`；自动下载 LaTeX e-print 源，抽取定理类环境（标题、label、行号、陈述）；`match_mathlib=true` 对前 6 条用 LeanSearch 给候选 Mathlib 声明；`save_tex` 可保存合并源码；仅支持有 LaTeX 源的论文，纯 PDF 如实报错 |
 | `blueprint` | 证明蓝图 | `action=init / add / update / status / next / show / graph`；节点记录 `id`、`statement`（类型签名，不含 `:=`）、`lean_name`、`file`、`deps`、`status`（`pending` / `proved` / `failed` / `blocked`）、`notes`；默认文件 `leanpilot_blueprint.json`；`next` 只返回依赖已全部 `proved` 的节点；含环 / 未知依赖 / 重复 id 直接拒绝 |
-| `lean_verify` | 独立验证门 | ① 未传 `names` 时整文件不得有 `sorry`，传 `names` 时目标定理不得依赖 `sorryAx`；② 文件内不得有自定义 `axiom` 声明；③ 对每个目标定理跑 `#print axioms`，依赖公理限于 `propext` / `Classical.choice` / `Quot.sound`；④ 传 `blueprint` 时按 `lean_name` 与蓝图节点逐字比对陈述（仅折叠空白）。不通过时逐项列出原因 |
+| `lean_verify` | 独立验证门 | ① 未传 `names` 时整文件不得有 `sorry`，传 `names` 时目标定理不得依赖 `sorryAx`；② 文件内不得有自定义 `axiom` 声明；③ 对每个目标定理跑 `#print axioms`，依赖公理限于 `propext` / `Classical.choice` / `Quot.sound`；④ 传 `blueprint` 时按 `lean_name` 与蓝图节点逐字比对陈述（仅折叠空白）；⑤ 省略 `path` 只传 `blueprint` 时，按蓝图 `proved` 节点分组到文件逐文件验收并汇总（工程级终验）。不通过时逐项列出原因 |
 
 Lean 工具说明：LSP 会话按项目根目录复用，按文件内容哈希判断是否重新同步；请求或文件处理超时后自动关闭会话进程，下次调用重启。首次打开大工程（如依赖 Mathlib）需等依赖编译缓存就绪，否则会提示超时并建议先 `lean_build` 或 `lake exe cache get`。`lean_build` / `lean_check` 超时后连同子进程一并终止。
 
@@ -160,7 +161,7 @@ leanpilot/
 │       ├── papers.py     paper_search / paper_theorems（arXiv / S2 / LaTeX 解析）
 │       ├── blueprint.py  blueprint（蓝图：节点 / 依赖 / 状态持久化、断点续传、自底向上调度）
 │       └── verify.py     lean_verify（独立验证门：sorry / axiom / #print axioms / 陈述逐字比对）
-├── tests/            101 项测试（Lean 集成测试需本机 Lean，4 项联网用例默认跳过）
+├── tests/            110 项测试（Lean 集成测试需本机 Lean，4 项联网用例默认跳过）
 ├── docs/ROADMAP.md   版本路线图
 └── CHANGELOG.md      变更记录
 ```
@@ -179,7 +180,8 @@ python -m unittest discover -s tests -v
 - **v0.2** Lean 工具层：`lean_build`、`lean_check`、`lean_diagnostics`、`lean_goal`、`lean_step`
 - **v0.3** 定理检索：`lean_search`（本地源码 + LeanSearch + Loogle）；待补 Mathlib 常驻索引、Lean State Search
 - **v0.4** 论文检索与对齐：`paper_search`（arXiv / Semantic Scholar）、`paper_theorems`（LaTeX 源定理清单、候选 Mathlib 声明匹配）
-- **v0.5（当前）** 长程编排与验证：`blueprint` 蓝图（节点 / 依赖 / 状态持久化、自底向上调度、断点续传）、`lean_verify` 独立验证门（sorry、自定义 axiom、`#print axioms`、陈述逐字比对）；多角色并行调度待后续
+- **v0.5** 长程编排与验证：`blueprint` 蓝图（节点 / 依赖 / 状态持久化、自底向上调度、断点续传）、`lean_verify` 独立验证门（sorry、自定义 axiom、`#print axioms`、陈述逐字比对）
+- **v0.6（当前）** 稳健性与工程级验收：模型接口瞬态重试、重复调用护栏、`lean_verify` 工程级验收（多文件蓝图一次终验）、交互 `/status`；多角色并行调度待后续
 
 详见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
