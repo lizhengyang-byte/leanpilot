@@ -44,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--provider", choices=["openai", "anthropic"], help="接口类型：openai=OpenAI 兼容（默认），anthropic=Anthropic Messages")
     p.add_argument("--max-steps", type=int, help="单轮最多调用模型的次数，默认 30")
     p.add_argument("--max-tokens", type=int, help="单次回复的最大 token 数")
-    p.add_argument("-y", "--yes", action="store_true", help="交互模式下不逐项确认 write / edit / bash")
+    p.add_argument("-y", "--yes", action="store_true", help="交互模式下不逐项确认 write / edit / bash / lean_build / lean_check")
     p.add_argument("-V", "--version", action="version", version=f"leanpilot {__version__}")
     return p
 
@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     # ---------------- 交互模式 ----------------
     ui.banner(__version__, cfg.model, str(cwd))
     if not args.yes:
-        print(ui.dim("write / edit / bash 执行前会询问确认；加 -y 可跳过。") + "\n")
+        print(ui.dim("write / edit / bash / lean_build / lean_check 执行前会询问确认；加 -y 可跳过。") + "\n")
     print(ui.dim(f"接口 {cfg.provider} · {cfg.base_url or '默认'} · 密钥 {mask_key(cfg.api_key)}") + "\n")
 
     while True:

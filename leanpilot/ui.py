@@ -55,6 +55,16 @@ def summarize_tool(name: str, args: dict) -> str:
         return _short(args.get("query", ""), 80)
     if name == "web_fetch":
         return _short(args.get("url", ""), 100)
+    if name == "lean_build":
+        return _short(args.get("targets", "") or "（默认目标）", 80)
+    if name == "lean_check":
+        return str(args.get("path", ""))
+    if name == "lean_diagnostics":
+        return str(args.get("path", ""))
+    if name == "lean_goal":
+        return f"{args.get('path', '')}:{args.get('line', '?')}:{args.get('column', 1)}"
+    if name == "lean_step":
+        return _short(f"{args.get('path', '')}:{args.get('line', '?')} ⟶ {args.get('tactic', '')}", 100)
     return _short(args, 80)
 
 
@@ -72,7 +82,11 @@ def print_tool_call(name: str, args: dict) -> None:
 def print_tool_result(result: str) -> None:
     text = result if len(result) <= 900 else result[:550] + " … " + result[-300:]
     lines = text.splitlines() or [""]
-    bad = result.startswith("错误") or (result.startswith("exit_code:") and not result.startswith("exit_code: 0"))
+    bad = (
+        result.startswith("错误")
+        or "：失败" in result.splitlines()[0]
+        or (result.startswith("exit_code:") and not result.startswith("exit_code: 0"))
+    )
     paint = red if bad else dim
     for i, line in enumerate(lines[:16]):
         prefix = "  ⎿ " if i == 0 else "    "

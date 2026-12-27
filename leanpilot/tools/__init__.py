@@ -43,13 +43,18 @@ def _truncate(text: str, limit: int = MAX_TOOL_RESULT_CHARS) -> str:
     return f"{head}\n...<结果过长，已省略 {len(text) - limit} 字符>...\n{tail}"
 
 
+# 需要事先征询确认的工具：写入类与执行类
+MUTATING_TOOLS = ("write", "edit", "bash", "lean_build", "lean_check")
+
+
 def default_tools() -> list[Tool]:
-    """全部内置工具：read / write / edit / bash / web_search / web_fetch。"""
+    """全部内置工具：read / write / edit / bash / web_search / web_fetch + Lean 5 件套。"""
     from .bash import BASH_TOOLS
     from .fs import FS_TOOLS
+    from .lean import LEAN_TOOLS
     from .web import WEB_TOOLS
 
-    return [*FS_TOOLS, *BASH_TOOLS, *WEB_TOOLS]
+    return [*FS_TOOLS, *BASH_TOOLS, *WEB_TOOLS, *LEAN_TOOLS]
 
 
 def execute(tools: list[Tool], name: str, args: dict, ctx: ToolContext) -> str:
@@ -71,7 +76,7 @@ def execute(tools: list[Tool], name: str, args: dict, ctx: ToolContext) -> str:
         return f"错误：工具 {name} 缺少必填参数：{', '.join(missing)}"
 
     # 变更类工具先征询确认
-    if tool.name in ("write", "edit", "bash") and ctx.confirm is not None:
+    if tool.name in MUTATING_TOOLS and ctx.confirm is not None:
         from ..ui import summarize_tool
 
         if not ctx.confirm(tool.name, summarize_tool(tool.name, kwargs)):
