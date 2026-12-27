@@ -204,6 +204,24 @@ class TestLeanIntegration(unittest.TestCase):
         self.assertIn("超出文件行数", execute(TOOLS, "lean_step", {"path": "Step.lean", "line": 99, "tactic": "omega"}, self.ctx))
         self.assertIn("单行", execute(TOOLS, "lean_step", {"path": "Step.lean", "line": 1, "tactic": "a\nb"}, self.ctx))
 
+    def test_6_step_replace_mode_and_hint(self):
+        self._write("StepReplace.lean", "theorem t3 (a b : Nat) : a + b = b + a := by\n  sorry\n")
+        out = execute(
+            TOOLS, "lean_step", {"path": "StepReplace.lean", "line": 2, "tactic": "omega", "mode": "replace"}, self.ctx
+        )
+        self.assertIn("第 2 行用 tactic 替换并试跑：omega", out)
+        self.assertIn("无剩余目标", out)
+        self.assertIn("无错误、无警告", out)
+        self.assertEqual((self.root / "StepReplace.lean").read_text(encoding="utf-8"),
+                         "theorem t3 (a b : Nat) : a + b = b + a := by\n  sorry\n")
+
+        # 在 sorry 之后插入会报 No goals to be solved，并给出改用 replace 的提示
+        out = execute(TOOLS, "lean_step", {"path": "StepReplace.lean", "line": 2, "tactic": "rfl"}, self.ctx)
+        self.assertIn("No goals to be solved", out)
+        self.assertIn("mode=replace", out)
+
+        self.assertIn("mode 只能是", execute(TOOLS, "lean_step", {"path": "StepReplace.lean", "line": 2, "tactic": "rfl", "mode": "x"}, self.ctx))
+
 
 if __name__ == "__main__":
     unittest.main()
