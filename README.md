@@ -1,29 +1,70 @@
-# LeanPilot
+<div align="center">
+  <img src="docs/assets/logo.svg" alt="LeanPilot" width="620">
+  <p><strong>A self-built terminal AI agent for Lean 4 formal proofs.</strong><br>
+  Written from scratch — no coding-agent framework, no extension packs, <strong>zero third-party runtime dependencies</strong>.</p>
+  <p>
+    <a href="README.md">English</a> ·
+    <a href="README.zh-CN.md">简体中文</a> ·
+    <a href="README.ja.md">日本語</a> ·
+    <a href="README.ko.md">한국어</a>
+  </p>
+  <p>
+    <img src="https://img.shields.io/badge/version-v0.8.0-2f81f7?style=flat-square" alt="version">
+    <img src="https://img.shields.io/badge/python-3.10%2B-3776ab?style=flat-square&logo=python&logoColor=white" alt="python">
+    <img src="https://img.shields.io/badge/runtime%20dependencies-0-3fb950?style=flat-square" alt="dependencies">
+    <img src="https://img.shields.io/badge/tools-16-8957e5?style=flat-square" alt="tools">
+    <img src="https://img.shields.io/badge/tests-129%20passed-3fb950?style=flat-square" alt="tests">
+    <img src="https://img.shields.io/badge/license-MIT-f0b429?style=flat-square" alt="license">
+  </p>
+</div>
 
-**自研终端 AI 编程智能体，面向 Lean 4 形式化证明。**
+---
 
-从零编写，不基于任何现有 Coding Agent 框架或扩展包；运行时零第三方依赖（只用 Python 标准库）。
+**LeanPilot** is a terminal-native AI agent that works on Lean 4 projects the way a coding agent works on ordinary code: you describe the goal in natural language, it reads files, searches local sources and the web, checks proof goals, tries tactics safely, edits the proof, runs `lake build`, and finally passes an independent verification gate. It speaks both OpenAI-compatible and Anthropic APIs (tested primarily with DeepSeek), runs on Linux, macOS and Windows PowerShell, and keeps every byte of its runtime logic inside the Python standard library — **16 tools, 0 dependencies**.
 
-当前版本 **v0.7.0**（打磨收尾版）：内核六个工具（文件读写改、终端执行、联网检索），Lean 工具层六个工具（构检、诊断、目标、单步试跑、定理检索），论文工具两个（论文检索、LaTeX 源定理清单与 Mathlib 候选匹配），长程编排两个（蓝图、独立验证门）。共十六个工具。
+Unlike a general-purpose coding agent wrapped with a Lean prompt, LeanPilot is designed around proof state: it can query the exact goal at a source position, trial-run a tactic without touching the file, maintain a dependency-ordered proof blueprint, and verify that no `sorry`, custom axiom, or altered theorem statement slips through.
 
-## 特性
+## Why LeanPilot
 
-- **六个内置工具**：`read` / `write` / `edit` / `bash` / `web_search` / `web_fetch`
-- **Lean 工具层（六个）**：`lean_build` / `lean_check` / `lean_diagnostics` / `lean_goal` / `lean_step` / `lean_search`。前五个经 `lake` / `lean` 命令与 Lean 自带语言服务器（`lean --server`）工作，需本机已安装 Lean 4 工具链（推荐 elan，`lean` / `lake` 在 PATH 或 `~/.elan/bin`）；`lean_search` 走本地源码 + LeanSearch + Loogle，无需 Lean 环境
-- **论文工具（两个）**：`paper_search` / `paper_theorems`。检索走 arXiv（主）与 Semantic Scholar（备选）；定理抽取下载 arXiv LaTeX e-print 源（tar / gzip / 单 tex），解析 theorem / lemma / definition 等环境，可选 `match_mathlib=true` 用 LeanSearch 匹配候选 Mathlib 声明
-- **长程编排（两个）**：`blueprint` 蓝图（节点、依赖、状态持久化到 JSON；`next` 按依赖自底向上调度；`status` 看进度、断点续传）；`lean_verify` 独立验证门（整文件 / 目标定理 sorry、自定义 axiom、`#print axioms` 公理合规、与蓝图陈述逐字比对；只传 `blueprint` 时按蓝图 proved 节点逐文件做工程级验收并汇总）
-- **双接口**：OpenAI 兼容（`/chat/completions`，适用 DeepSeek、通义、Kimi、GLM、vLLM 等）与 Anthropic（`/v1/messages`）
-- **跨平台终端**：Linux / macOS 用 `bash`，Windows PowerShell 下自动改用 `powershell -Command`
-- **安全确认**：交互模式下 `write` / `edit` / `bash` / `lean_build` / `lean_check` 逐项询问；`-y` 跳过
-- **用量可见**：每轮结束显示本轮与累计 token 用量，便于控制费用
-- **上下文保护**：单个工具结果硬截断；历史过长时自动压缩最早的过长工具输出；连续相同工具调用第 3 次起拦截（防刷 token）
-- **接口稳健**：模型接口遇 429 / 5xx 瞬态错误自动重试（最多 3 次，优先 Retry-After，上限 10 秒）
-- **终端体验**：圆角启动横幅；工具结果首行带 ✓ / ✗ / ⎿ 图标并自动标红报错；模型思考时显示进度动画（非终端自动静默）；确认询问回车即放行；交互模式支持 Tab 补全 `/` 命令、上下键历史记录（`~/.leanpilot/history`），可用 `NO_COLOR=1` 关闭配色
-- **联网检索可降级**：`web_search` 按 Tavily → Brave → DuckDuckGo → 必应 顺序自动尝试，无密钥也能用；`web_fetch` 抽取网页正文纯文本
+- **From scratch, not a fork.** Every module — agent loop, LLM clients, terminal UI, Lean LSP client, paper parsers — is self-developed.
+- **Proof-aware toolchain.** Goal inspection, single-step tactic trial, semantic theorem search, blueprint scheduling, and an axiom-checking verification gate.
+- **Research-friendly.** Search arXiv / Semantic Scholar, pull theorem statements out of LaTeX sources, and match them to candidate Mathlib declarations.
+- **Predictable cost.** Token usage is printed after every turn; repeated identical tool calls are blocked from the third attempt; context is trimmed automatically.
+- **Pleasant to live in.** Rounded banner, spinner while the model thinks, ✓ / ✗ icons for tool results, Enter-to-approve confirmations, Tab completion, persistent history, and a one-command setup wizard.
 
-## 安装
+## See it in action
 
-要求 Python ≥ 3.10。
+All screenshots below are rendered from **real terminal sessions** (captured over a pty, then drawn to SVG by [`scripts/ansi_to_svg.py`](scripts/ansi_to_svg.py)) against a small `showcase` Lean project with a DeepSeek `deepseek-flash` model.
+
+### 1. Configure once — `leanpilot --setup`
+
+Answer five prompts; LeanPilot writes `~/.leanpilot/config.json` with `600` permissions. The API key is hidden while typing.
+
+<img src="docs/screenshots/01-setup.svg" alt="leanpilot setup wizard" width="777">
+
+### 2. Launch — banner, `/help`, `/status`
+
+The banner shows model, provider, masked key, working directory and the tool count. `/status` reports cumulative tokens and blueprint progress.
+
+<img src="docs/screenshots/02-startup.svg" alt="leanpilot startup banner, /help and /status" width="912">
+
+### 3. Ask in natural language — inspect, trial, edit, check
+
+> *"Prove `Showcase.mul_one` in Basic.lean: check the goal with `lean_goal`, trial the tactic with `lean_step`, then `edit`, `lean_check`, update the blueprint and run `lean_verify`."*
+
+The agent inspected the blueprint, read the file, queried the goal `⊢ n * 1 = n`, trial-ran `induction n with | zero => rfl | succ k ih => rw [Nat.succ_mul, ih]` via `lean_step` (no remaining goals, no warnings), wrote the proof back with `edit`, and compiled with `lean_check`.
+
+<img src="docs/screenshots/03-proof-flow.svg" alt="leanpilot proof workflow: blueprint, read, lean_goal, lean_step, edit, lean_check" width="984">
+
+### 4. Independent verification gate — theorem and whole project
+
+`lean_verify` checks four things: no `sorry` in any target, no custom `axiom`, `#print axioms` restricted to `propext` / `Classical.choice` / `Quot.sound`, and the statement matching the blueprint word-for-word. Passing the single theorem marks the blueprint node as `proved`; calling `lean_verify` with the blueprint alone then re-verifies every proved node file by file.
+
+<img src="docs/screenshots/04-verify.svg" alt="leanpilot lean_verify single theorem and project-level verification" width="984">
+
+## Quick start
+
+**Requirements:** Python ≥ 3.10. Lean 4 is optional for the Lean tools — install it via [elan](https://github.com/leanprover/elan) and make sure `lean` / `lake` are on `PATH` or in `~/.elan/bin`.
 
 ```bash
 git clone https://github.com/lizhengyang-byte/leanpilot.git
@@ -31,43 +72,47 @@ cd leanpilot
 pip install .
 ```
 
-或免安装直接运行：
+Or run without installing:
 
 ```bash
-python -m leanpilot --version
+python3 -m leanpilot --version
 ```
 
-## 配置
-
-任选一种方式提供模型密钥，优先级：命令行参数 > 环境变量 > `~/.leanpilot/config.json`。
-
-### 方式一：环境变量（推荐）
-
-```powershell
-# DeepSeek / OpenAI / Anthropic 按密钥自动识别
-$env:DEEPSEEK_API_KEY = "sk-..."
-# 或：$env:OPENAI_API_KEY / $env:ANTHROPIC_API_KEY
-
-# 任意 OpenAI 兼容服务
-$env:LEANPILOT_API_KEY  = "sk-..."
-$env:LEANPILOT_BASE_URL = "https://api.deepseek.com/v1"
-$env:LEANPILOT_MODEL    = "deepseek-chat"
-```
+Then configure and start:
 
 ```bash
-export DEEPSEEK_API_KEY="sk-..."
+leanpilot --setup        # interactive wizard → ~/.leanpilot/config.json
+cd /path/to/lean-project
+leanpilot                # interactive session
 ```
 
-| 环境变量 | 作用 |
+Non-interactive single shot:
+
+```bash
+leanpilot -p "Read Proofs.lean, fill the sorry in Demo.mul_one and verify it"
+```
+
+Run `leanpilot --help` for all flags.
+
+## Configuration
+
+Precedence: command-line flags > environment variables > `~/.leanpilot/config.json`.
+
+| Variable | Purpose |
 |---|---|
-| `LEANPILOT_PROVIDER` | `openai`（OpenAI 兼容，默认）或 `anthropic` |
-| `LEANPILOT_API_KEY` | 通用密钥 |
-| `LEANPILOT_BASE_URL` | 接口基础地址 |
-| `LEANPILOT_MODEL` | 模型名 |
-| `ANTHROPIC_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` | 按厂商自动探测 |
-| `TAVILY_API_KEY` / `BRAVE_SEARCH_API_KEY` | 可选，提升搜索质量（没有则走免密钥解析） |
+| `LEANPILOT_PROVIDER` | `openai` (OpenAI-compatible, default) or `anthropic` |
+| `LEANPILOT_API_KEY` | Generic API key |
+| `LEANPILOT_BASE_URL` | API base URL |
+| `LEANPILOT_MODEL` | Model name |
+| `ANTHROPIC_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` | Auto-detected per vendor |
+| `TAVILY_API_KEY` / `BRAVE_SEARCH_API_KEY` | Optional, improves web search (keyless fallback otherwise) |
+| `LEANPILOT_MATHLIB_PATH` | Extra Mathlib root for local `lean_search` |
+| `LEANPILOT_ARXIV_API_URL` / `LEANPILOT_S2_URL` / `LEANPILOT_ARXIV_EPRINT_URL` | Override paper endpoints |
+| `LEANPILOT_LEANSEARCH_URL` / `LEANPILOT_LOOGLE_URL` | Override theorem search endpoints |
+| `SEMANTIC_SCHOLAR_API_KEY` | Optional, lifts Semantic Scholar rate limits |
+| `NO_COLOR` | Disable colors and animations |
 
-### 方式二：配置文件 `~/.leanpilot/config.json`
+Example `~/.leanpilot/config.json` (created by `--setup`, chmod `600`):
 
 ```json
 {
@@ -80,125 +125,125 @@ export DEEPSEEK_API_KEY="sk-..."
 }
 ```
 
-## 使用
+PowerShell and bash examples:
 
-交互模式（推荐）：
-
-```
-$ leanpilot
-  ╭─ ● LeanPilot v0.7.0  ·  自研终端 AI 编程智能体  ·  Lean 4 形式化证明
-  │  模型 deepseek-chat  ·  接口 openai
-  │  密钥 sk-***abcd  ·  地址 https://api.deepseek.com/v1
-  │  目录 D:\lean-demo
-  ╰─ 16 个工具就绪  ·  /help 帮助 · /status 状态 · /clear 清空 · Ctrl-D 退出
-
-提示：write / edit / bash / lean_build / lean_check 执行前会确认，回车即放行；加 -y 可全程跳过。
-
-› 读一下 Demo.lean，把最后那个 sorry 补上，然后 lake build 验证
+```powershell
+$env:DEEPSEEK_API_KEY = "sk-..."
+$env:LEANPILOT_MODEL   = "deepseek-chat"
 ```
 
-单次执行（适合脚本 / 自动化）：
-
-```
-leanpilot -p "在 demo 目录新建 hello.txt 写入 hello，并读回来确认"
+```bash
+export DEEPSEEK_API_KEY="sk-..."
 ```
 
-每轮结束会打印一行 token 用量：`tokens：本轮 输入 N / 输出 M；累计 输入 X / 输出 Y`。
+`--setup` offers presets for DeepSeek, OpenAI and Anthropic; keys are never printed or committed (the banner only shows e.g. `sk-***2e13`).
 
-常用参数：
+## Usage
 
-| 参数 | 说明 |
+| Flag | Description |
 |---|---|
-| `-p, --print TASK` | 单次执行，跑完即退出（非交互环境下不请求确认） |
-| `-y, --yes` | 交互模式下不逐项确认 |
-| `--model` / `--base-url` / `--api-key` / `--provider` | 临时覆盖配置 |
-| `--max-steps N` | 单轮最多调用模型的次数，默认 30 |
-| `--max-tokens N` | 单次回复的最大 token 数 |
+| `-p, --print TASK` | One-shot run, exits afterwards (no confirmation prompts) |
+| `-y, --yes` | Skip per-tool confirmations in interactive mode |
+| `--setup` | Interactive configuration wizard |
+| `--model` / `--base-url` / `--api-key` / `--provider` | Temporarily override configuration |
+| `--max-steps N` | Max model calls per task (default 30) |
+| `--max-tokens N` | Max tokens per reply |
+| `--version` | Print version |
 
-交互模式内置命令：`/clear` 清空上下文与用量统计，`/status` 查看模型、用量与当前蓝图进度，`/help` 帮助，`/exit` 退出（或 `Ctrl-D`）。输入 `/` 后按 Tab 补全命令，上下方向键翻阅历史；确认询问时回车或 `y` 放行、`n` 拒绝、`a` 全部放行；模型思考时终端显示进度动画。
+In-session commands: `/clear` resets context and usage, `/status` shows model, usage and blueprint progress, `/help` shows help, `/exit` (or `Ctrl-D`) quits. Type `/` then `Tab` to complete; arrow keys walk history stored in `~/.leanpilot/history`. End a line with `\` to continue a long task on the next line. When a mutating tool asks for confirmation: `Enter` or `y` allows, `n` denies, `a` allows all for the session.
 
-## 内置工具
+On Windows the `bash` tool automatically switches to `powershell -Command`.
 
-| 工具 | 作用 | 要点 |
+## The 16 tools
+
+| Tool | What it does | Notes |
 |---|---|---|
-| `read` | 读文本文件 | 带行号；`offset` / `limit` 分页；目录则列目录项 |
-| `write` | 新建或整文件覆盖 | 自动建父目录 |
-| `edit` | 精确字符串替换 | `old_string` 须逐字一致且默认唯一；`replace_all=true` 全替换 |
-| `bash` | 执行终端命令 | 合并输出 + 退出码；默认超时 120s，上限 600s；超长输出保留首尾 |
-| `web_search` | 联网搜索 | 返回标题 / 链接 / 摘要，默认 5 条 |
-| `web_fetch` | 抓取网页正文 | 去脚本样式，抽正文纯文本，默认 2 万字符 |
-| `lean_build` | `lake build [targets]` | 返回成功/失败、错误与警告清单（多行消息合并）；识别未配置 defaultTargets 的假成功；默认超时 600s，上限 1800s |
-| `lean_check` | 检查单个 Lean 文件 | `lake env lean <file>`（无工程时 `lean <file>`）；返回错误与警告清单；默认超时 120s |
-| `lean_diagnostics` | 语言服务器实时诊断 | 返回错误 / 警告 / 信息，带 1 起始行列号 |
-| `lean_goal` | 取证明目标 | 位置为 1 起始的行、列；返回 `case … ⊢ …` 目标文本；无目标时明示 |
-| `lean_step` | 单步试跑 tactic | `mode=insert`（默认）把一行 tactic 临时插入指定行之后（缩进跟随该行，行尾为 `by` 多缩进 2 格）；`mode=replace` 用 tactic 替换该行（替换 `sorry` / `skip`）；返回执行后剩余目标与新增诊断，不写回原文件 |
-| `lean_search` | 定理检索 | `source=auto`（默认，先本地后在线）/ `local` / `leansearch` / `loogle`；返回定理名、类型、模块、文档、本地位置；在线失败逐级降级并报告原因 |
-| `paper_search` | 论文检索 | `source=auto`（默认，先 arXiv 后 Semantic Scholar）/ `arxiv` / `s2`；返回标题、作者、年份、链接、摘要；可选 `SEMANTIC_SCHOLAR_API_KEY`；地址可用 `LEANPILOT_ARXIV_API_URL` / `LEANPILOT_S2_URL` 覆盖 |
-| `paper_theorems` | 论文定理清单 | `target` 为 arXiv id / arxiv.org 链接 / 本地 `.tex`；自动下载 LaTeX e-print 源，抽取定理类环境（标题、label、行号、陈述）；`match_mathlib=true` 对前 6 条用 LeanSearch 给候选 Mathlib 声明；`save_tex` 可保存合并源码；仅支持有 LaTeX 源的论文，纯 PDF 如实报错 |
-| `blueprint` | 证明蓝图 | `action=init / add / update / status / next / show / graph`；节点记录 `id`、`statement`（类型签名，不含 `:=`）、`lean_name`、`file`、`deps`、`status`（`pending` / `proved` / `failed` / `blocked`）、`notes`；默认文件 `leanpilot_blueprint.json`；`next` 只返回依赖已全部 `proved` 的节点；含环 / 未知依赖 / 重复 id 直接拒绝 |
-| `lean_verify` | 独立验证门 | ① 未传 `names` 时整文件不得有 `sorry`，传 `names` 时目标定理不得依赖 `sorryAx`；② 文件内不得有自定义 `axiom` 声明；③ 对每个目标定理跑 `#print axioms`，依赖公理限于 `propext` / `Classical.choice` / `Quot.sound`；④ 传 `blueprint` 时按 `lean_name` 与蓝图节点逐字比对陈述（仅折叠空白）；⑤ 省略 `path` 只传 `blueprint` 时，按蓝图 `proved` 节点分组到文件逐文件验收并汇总（工程级终验）。不通过时逐项列出原因 |
+| `read` | Read a text file | Line numbers; `offset` / `limit` paging; lists directories |
+| `write` | Create or overwrite a file | Creates parent directories |
+| `edit` | Exact string replacement | `old_string` must match uniquely; `replace_all=true` replaces every occurrence |
+| `bash` | Run a shell command | Combined output + exit code; default timeout 120 s (max 600 s); long output keeps head and tail |
+| `web_search` | Web search | Title / URL / snippet; 5 results by default; Tavily → Brave → DuckDuckGo → Bing fallback |
+| `web_fetch` | Fetch page text | Strips scripts/styles, extracts main text (default 20k chars) |
+| `lean_build` | `lake build [targets]` | Structured errors / warnings; detects the false success when `defaultTargets` is unset; timeout 600 s (max 1800 s) |
+| `lean_check` | Check one Lean file | `lake env lean <file>` or `lean <file>`; error and warning lists |
+| `lean_diagnostics` | Live LSP diagnostics | Errors / warnings / info with 1-based line and column |
+| `lean_goal` | Proof goal at a position | 1-based line, column; returns `case … ⊢ …`; says so explicitly when there is no goal |
+| `lean_step` | Trial-run one tactic line | `mode=insert` (default, indentation follows the line, +2 after `by`) or `mode=replace` (for `sorry` / `skip`); returns remaining goals and new diagnostics without writing the file |
+| `lean_search` | Theorem search | `source=auto` (local then online) / `local` / `leansearch` / `loogle`; name, type, module, docs, local location; reports each fallback reason |
+| `paper_search` | Paper search | `source=auto` (arXiv then Semantic Scholar) / `arxiv` / `s2`; title, authors, year, links, abstract |
+| `paper_theorems` | Theorem list from a paper | arXiv id / URL / local `.tex`; parses theorem-like LaTeX environments (title, label, line, statement); `match_mathlib=true` proposes Mathlib candidates for the first 6; `save_tex` saves merged source; LaTeX-only (pure PDF reports an error) |
+| `blueprint` | Persistent proof blueprint | `action=init / add / update / status / next / show / graph`; nodes carry `id`, `statement`, `lean_name`, `file`, `deps`, `status` (`pending` / `proved` / `failed` / `blocked`), `notes`; default file `leanpilot_blueprint.json`; `next` only returns nodes whose dependencies are all proved; rejects cycles, unknown deps, duplicate ids |
+| `lean_verify` | Independent verification gate | ① no `sorry` (or target must not depend on `sorryAx`); ② no custom `axiom` declarations; ③ `#print axioms` limited to `propext` / `Classical.choice` / `Quot.sound`; ④ statement compared with the blueprint word-for-word (whitespace folded); ⑤ with only `blueprint` given, verifies every proved node grouped by file and summarizes (project-level gate). Lists every failure reason |
 
-Lean 工具说明：LSP 会话按项目根目录复用，按文件内容哈希判断是否重新同步；请求或文件处理超时后自动关闭会话进程，下次调用重启。首次打开大工程（如依赖 Mathlib）需等依赖编译缓存就绪，否则会提示超时并建议先 `lean_build` 或 `lake exe cache get`。`lean_build` / `lean_check` 超时后连同子进程一并终止。
+**Lean tool notes.** The LSP session is reused per project root and resynchronized when the file hash changes; a timed-out request closes the process and the next call restarts it. A large Mathlib project must have its dependency cache ready — warm it with `lean_build` or `lake exe cache get` first. `lean_build` / `lean_check` terminate the whole child process tree on timeout.
 
-`lean_search` 说明：本地检索扫描当前目录（及 `LEANPILOT_MATHLIB_PATH` 或 `.lake/packages/mathlib/Mathlib`）的 `.lean` 声明，6 秒预算，跳过 `.lake` / `.git` 等目录；LeanSearch 用 `POST https://leansearch.net/search`，Loogle 用 `GET https://loogle.lean-lang.org/json?query=...`；地址可用 `LEANPILOT_LEANSEARCH_URL` / `LEANPILOT_LOOGLE_URL` 覆盖。
+**Search notes.** Local `lean_search` scans `.lean` declarations under the current directory (and `LEANPILOT_MATHLIB_PATH` or `.lake/packages/mathlib/Mathlib`) with a 6-second budget, skipping `.lake` / `.git`. LeanSearch uses `POST https://leansearch.net/search`; Loogle uses `GET https://loogle.lean-lang.org/json?query=...`; if a service misbehaves LeanPilot degrades and reports why.
 
-`paper_theorems` 说明：e-print 下载地址 `https://arxiv.org/e-print/<id>`（`LEANPILOT_ARXIV_EPRINT_URL` 可覆盖）；解包支持 tar（gz / bz2 / xz）、单 gzip、纯 tex；只提供 PDF 的论文报错。定理陈述经轻度清理（去 `\label` / `\cite` / 字体命令，保留数学记号），开头 `{\normalfont (Name) }` 形式的定理名会被识别为标题。
+**Blueprint & verify notes.** The blueprint is plain JSON you can read, diff and commit; it is the single source of truth for resuming work. The intended loop is: plan (`init` / `add`) → prove (`next` picks nodes) → fix (`lean_check` / `lean_diagnostics`) → accept (`lean_verify` passes, then `update status=proved`). The system prompt encodes this discipline. `lean_verify` writes a temporary copy (`__leanpilot_verify_<file>.lean` with `#print axioms` appended) and deletes it afterwards; source files are never modified. Namespaces are tracked to build fully qualified names.
 
-`blueprint` / `lean_verify` 说明：蓝图是普通 JSON 文件，可直接查看、纳入版本控制，也是断点续传的唯一进度依据；智能体按「规划（init / add）→ 证明（next 取节点）→ 修复（lean_check / lean_diagnostics）→ 验收（lean_verify 通过后 update status=proved）」流程工作，系统提示词已写入该纪律。`lean_verify` 的临时副本（`__leanpilot_verify_<文件名>.lean`，追加 `#print axioms` 行）在检查后自动删除，不改动源文件；`#print axioms` 需要 Lean 工具链，源码里的 `namespace` 会被跟踪以拼出限定名。停用公理只在白名单（`propext` / `Classical.choice` / `Quot.sound`）内放行。
+## Design and architecture
 
-## 项目结构
+- **Agent loop:** request model → stream tool calls → execute → feed results back, until a plain answer or `--max-steps`. Each turn emits a `thinking` event the CLI turns into a spinner.
+- **Context protection:** hard truncation of individual tool results, automatic compression of the oldest oversized tool outputs when history grows, and a loop guard that blocks the 3rd consecutive identical tool call.
+- **Resilience:** retries on 429 / 500 / 502 / 503 / 504 / 529 (3 attempts, `Retry-After` respected up to 10 s).
+- **Terminal UI:** truecolor / 256-color palette with `NO_COLOR` and `TERM=dumb` fallbacks, ASCII icon fallback for non-UTF-8 terminals, readline completion and history saved across sessions.
 
 ```
 leanpilot/
 ├── leanpilot/
-│   ├── cli.py        命令行入口（交互 / 单次）
-│   ├── config.py     配置加载与厂商探测
-│   ├── llm.py        OpenAI 兼容 / Anthropic 客户端、消息格式转换
-│   ├── agent.py      智能体主循环、历史压缩
-│   ├── prompt.py     系统提示词
-│   ├── ui.py         终端界面：配色、图标、横幅、思考动画、确认询问
-│   ├── lean_lsp.py   Lean 4 语言服务器最小客户端（仅标准库）
+│   ├── cli.py        CLI entry: interactive loop, one-shot mode, setup wizard, continuation lines
+│   ├── config.py     Config loading, vendor presets and auto-detection
+│   ├── llm.py        OpenAI-compatible / Anthropic clients, message conversion, retries
+│   ├── agent.py      Agent loop, history compression, loop guard
+│   ├── prompt.py     System prompt
+│   ├── ui.py         Colors, icons, banner, spinner, confirmation prompt
+│   ├── lean_lsp.py   Minimal Lean 4 LSP client (stdlib only)
 │   └── tools/
-│       ├── __init__.py   工具注册表、确认闸门
+│       ├── __init__.py    Tool registry and confirmation gate
 │       ├── fs.py         read / write / edit
 │       ├── bash.py       bash / PowerShell
 │       ├── web.py        web_search / web_fetch
 │       ├── lean.py       lean_build / lean_check / lean_diagnostics / lean_goal / lean_step
-│       ├── lean_search.py  lean_search（本地 / LeanSearch / Loogle）
-│       ├── papers.py     paper_search / paper_theorems（arXiv / S2 / LaTeX 解析）
-│       ├── blueprint.py  blueprint（蓝图：节点 / 依赖 / 状态持久化、断点续传、自底向上调度）
-│       └── verify.py     lean_verify（独立验证门：sorry / axiom / #print axioms / 陈述逐字比对）
-├── tests/            120 项测试（Lean 集成测试需本机 Lean，4 项联网用例默认跳过）
-├── docs/ROADMAP.md   版本路线图
-└── CHANGELOG.md      变更记录
+│       ├── lean_search.py lean_search (local / LeanSearch / Loogle)
+│       ├── papers.py     paper_search / paper_theorems
+│       ├── blueprint.py  blueprint
+│       └── verify.py     lean_verify
+├── tests/            129 tests (4 online tests skipped by default)
+├── scripts/          ansi_to_svg.py — render real pty captures into README screenshots
+├── docs/             ROADMAP.md, screenshots/, assets/
+├── CHANGELOG.md
+└── pyproject.toml
 ```
 
-## 测试
+## Testing
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-端到端用例会本地起一个假的 OpenAI 兼容服务，子进程跑通「模型 → 工具调用 → 结果回灌 → 最终答复」全链路，不需要真实密钥。
+129 tests: unit tests for every tool, CLI end-to-end tests that spin up a local fake OpenAI-compatible server and drive the full model → tool call → result → final answer loop (no real key needed), real Lean integration tests (require `lean` / `lake`), and 4 online tests that are skipped unless `LEANPILOT_ONLINE_TESTS=1`.
 
-## 路线图
+## Roadmap
 
-- **v0.1** 内核：六工具 + 双接口 + 交互/单次两种模式 + token 用量显示
-- **v0.2** Lean 工具层：`lean_build`、`lean_check`、`lean_diagnostics`、`lean_goal`、`lean_step`
-- **v0.3** 定理检索：`lean_search`（本地源码 + LeanSearch + Loogle）；待补 Mathlib 常驻索引、Lean State Search
-- **v0.4** 论文检索与对齐：`paper_search`（arXiv / Semantic Scholar）、`paper_theorems`（LaTeX 源定理清单、候选 Mathlib 声明匹配）
-- **v0.5** 长程编排与验证：`blueprint` 蓝图（节点 / 依赖 / 状态持久化、自底向上调度、断点续传）、`lean_verify` 独立验证门（sorry、自定义 axiom、`#print axioms`、陈述逐字比对）
-- **v0.6** 稳健性与工程级验收：模型接口瞬态重试、重复调用护栏、`lean_verify` 工程级验收（多文件蓝图一次终验）、交互 `/status`
-- **v0.7（当前 · 收尾）** 终端体验打磨：圆角横幅、结果图标与错误标红、思考动画、确认询问回车放行、Tab 补全与历史记录、柔和配色；项目至此收尾
+- **v0.1** Core: six tools, dual APIs, interactive / one-shot modes, token usage display.
+- **v0.2** Lean layer: build, file check, LSP diagnostics, goal query, single-step tactic trial.
+- **v0.3** Theorem search: local sources + LeanSearch + Loogle with graceful fallback.
+- **v0.4** Papers: arXiv / Semantic Scholar search, LaTeX theorem extraction, Mathlib candidate matching.
+- **v0.5** Long-horizon orchestration: JSON proof blueprint with dependency scheduling; independent verification gate.
+- **v0.6** Robustness: transient retries, loop guard, project-level verification, `/status`.
+- **v0.7** Terminal experience: redesigned UI, spinner, Enter-to-approve, Tab completion and history.
+- **v0.8** Human polish: `--setup` wizard, multi-line continuation, actionable error hints; this README with multilingual versions and real terminal screenshots.
 
-详见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+Details in [docs/ROADMAP.md](docs/ROADMAP.md) (Chinese) and [CHANGELOG.md](CHANGELOG.md) (Chinese).
 
-## 版本管理
+## Versioning
 
-- 语义化版本（SemVer）：`MAJOR.MINOR.PATCH`，当前 `0.x` 阶段 MINOR 递增表示新增能力。
-- 每个版本打 git tag（`v0.1.0` 起），变更写入 [CHANGELOG.md](CHANGELOG.md)。
-- 提交信息用约定式前缀：`feat` / `fix` / `docs` / `test` / `chore` / `refactor`。
+Semantic Versioning (`MAJOR.MINOR.PATCH`); while `0.x`, minor bumps add capabilities. Every release is tagged locally (`v0.1.0` … `v0.8.0`) and recorded in [CHANGELOG.md](CHANGELOG.md). Commits use conventional prefixes: `feat` / `fix` / `docs` / `test` / `chore` / `refactor`.
 
-## 许可证
+## License
 
 [MIT](LICENSE)
+
+## Acknowledgements
+
+LeanPilot stands on the Lean 4 and Mathlib communities, and integrates with LeanSearch, Loogle, arXiv and Semantic Scholar. It is an independent tool and is not affiliated with these projects.
