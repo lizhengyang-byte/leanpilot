@@ -2,6 +2,29 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.8.0] - 2026-12-28
+
+人性化打磨与多语言主页：配置向导、多行续行与失败提示；README 以英语为主力并配套简体中文、日本語、한국어 版本，加入四张来自真实终端会话的流程截图。工具总数仍 16，零第三方依赖不变。
+
+### 新增
+
+- **配置向导**（`leanpilot/cli.py` 的 `run_setup`，入口 `leanpilot --setup`）
+  - 内置 deepseek、openai、anthropic 三套预设，逐项询问服务商类型、接口地址、模型名与 API 密钥；直接回车取默认值
+  - 终端下用 `getpass` 隐藏密钥输入；写入 `~/.leanpilot/config.json` 后置于 `600` 权限；包含 `max_steps` / `timeout` 默认值
+  - 非法接口类型、空模型名或空密钥返回退出码 2 并给出原因；`Ctrl-C` / `Ctrl-D` 优雅取消
+- **多行续行**：交互模式下行尾加反斜杠可续到下一行（提示符 `… `），`join_continuation` 负责拼接
+- **失败提示**：模型调用失败后在错误行下方追加可操作提示（检查密钥、地址与网络；重新配置运行 `leanpilot --setup`）
+- **界面细节**：`/status` 标签加粗、分隔符弱化；`/help` 补充续行与 `--setup` 技巧
+- **截图工具**（`scripts/ansi_to_svg.py`）：解析 pty 录制中的 ANSI 颜色并渲染为圆角终端窗口风格 SVG；折叠思考动画帧、按显示宽度折行、按样式分段渲染；附带 4 张真实截图（`docs/screenshots/01-setup.svg`、`02-startup.svg`、`03-proof-flow.svg`、`04-verify.svg`）与标志 `docs/assets/logo.svg`
+- **多语言 README**：`README.md`（English，主力）、`README.zh-CN.md`、`README.ja.md`、`README.ko.md`，顶部语言切换；徽章、流程图、工具表、架构、测试与路线图
+- **测试**：新增 `tests/test_cli_polish.py` 9 项（配置向导写盘与权限、非法输入、subprocess `--setup`、失败提示、续行拼接）；总计 129 项（4 项联网默认跳过）
+
+### 验证
+
+- `python3 -m unittest discover -s tests`：129 项通过（skipped=4）
+- 真实终端演示（`showcase` 工程，DeepSeek `deepseek-flash`，`--max-steps 12`）：模型驱动 `blueprint(status)` → `read` → `lean_goal` → `lean_step` → `edit` → `lean_check` → `lean_verify` → `blueprint(update)` → 工程级 `lean_verify` 全部通过（2/2 proved，输入 62226、输出 1520 tokens）
+- pty 录制的配置向导、启动、`/help`、`/status`、证明流程与验证截图均经 `scripts/ansi_to_svg.py` 生成并通过 XML 校验
+
 ## [0.7.0] - 2026-12-27
 
 终端体验打磨与项目收尾：界面配色与图标重做、思考进度动画、确认回车放行、Tab 补全与历史记录。工具总数仍 16，零第三方依赖不变。
@@ -9,9 +32,9 @@
 ### 新增
 
 - **界面重做**（`leanpilot/ui.py`）
-  - 真彩 / 256 色柔和配色（accent / ok / err / warn / violet），`NO_COLOR` 与 `TERM=dumb` 自动退回纯文本，非 UTF-8 终端退回 ASCII 图标
+  - 真彩、256 色柔和配色（accent、ok、err、warn、violet），`NO_COLOR` 与 `TERM=dumb` 自动退回纯文本，非 UTF-8 终端退回 ASCII 图标
   - 圆角启动横幅：版本、模型、接口、密钥掩码、地址、目录、就绪工具数、快捷键提示；新增 `divider()` 分隔线
-  - 工具结果首行按结果判定带图标：✓ 通过 / ✗ 失败（标红）/ ⎿ 普通；超长输出保留首尾并标总行数
+  - 工具结果首行按结果判定带图标：✓ 通过、✗ 失败（标红）、⎿ 普通；超长输出保留首尾并标总行数
 - **流畅度**
   - `ui.Spinner`：模型思考期间显示旋转进度动画与耗时（后台线程写 stderr；非终端或 `NO_COLOR` 自动静默，停止时清行）
   - 智能体每次请求模型前发出 `thinking` 事件（`leanpilot/agent.py`），命令行据此启停动画（`leanpilot/cli.py`）
@@ -23,7 +46,7 @@
 ### 验证
 
 - `python3 -m unittest discover -s tests`：120 项通过（skipped=4）
-- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v07`，`-p` 单次模式）：read Proofs.lean 后正确汇报 add_zero / mul_one 两条定理；1 次工具调用，输入 9505 / 输出 85 tokens
+- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v07`，`-p` 单次模式）：read Proofs.lean 后正确汇报 add_zero、mul_one 两条定理；1 次工具调用，输入 9505、输出 85 tokens
 - 项目收尾：v0.7.0 为最终打磨版本
 
 ## [0.6.0] - 2026-12-27
@@ -39,9 +62,9 @@
 - **重复调用护栏**（`leanpilot/agent.py`）
   - 连续相同工具与参数：第 2 次照常执行并附加「勿原样重试」提示；第 3 次起（`LOOP_GUARD_LIMIT = 3`）拦截不执行并回报「重复调用拦截」；中间隔有其他工具调用则重新计数
 - **`lean_verify` 工程级验收**（`leanpilot/tools/verify.py`）
-  - 省略 `path` 只传 `blueprint` 时，按蓝图 `proved` 节点分组到 `file`，逐文件做 sorry / axiom / `#print axioms` / 陈述比对验收并汇总：输出首行「通过|失败（文件 N 个；proved 节点 M 个；通过文件 P/N；无法验收节点 S 个）」，失败时列失败文件及详细
+  - 省略 `path` 只传 `blueprint` 时，按蓝图 `proved` 节点分组到 `file`，逐文件做 sorry、axiom、`#print axioms`、陈述比对验收并汇总：输出首行「通过|失败（文件 N 个；proved 节点 M 个；通过文件 P/N；无法验收节点 S 个）」，失败时列失败文件及详细
   - 既无 `path` 也无 `blueprint`、或蓝图无 `proved` 节点时报错拒绝；缺 `file` / `lean_name` 的 proved 节点记为无法验收并判失败
-- **交互 `/status`**（`leanpilot/cli.py`）：显示模型 / 接口 / URL / 工作目录、累计用量与消息数、当前目录蓝图进度（proved/total 与 pending/failed/blocked 计数）
+- **交互 `/status`**（`leanpilot/cli.py`）：显示模型、接口、URL、工作目录、累计用量与消息数、当前目录蓝图进度（proved/total 与 pending/failed/blocked 计数）
 - **提示词同步**（`leanpilot/prompt.py`）：全部节点 proved 后以 `lean_verify(blueprint=…)` 做工程级终验
 
 ### 测试
@@ -53,7 +76,7 @@
 ### 验证
 
 - `python3 -m unittest discover -s tests`：110 项通过（skipped=4）
-- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v06`，两节点均为 proved）：模型直接调用 `lean_verify(blueprint=leanpilot_blueprint.json)`，返回「通过（文件 1 个；proved 节点 2 个；通过文件 1/1；无法验收节点 0 个）」并正确汇报结论；1 次工具调用，输入 9486 / 输出 140 tokens
+- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v06`，两节点均为 proved）：模型直接调用 `lean_verify(blueprint=leanpilot_blueprint.json)`，返回「通过（文件 1 个；proved 节点 2 个；通过文件 1/1；无法验收节点 0 个）」并正确汇报结论；1 次工具调用，输入 9486、输出 140 tokens
 
 ## [0.5.0] - 2026-12-27
 
@@ -70,16 +93,16 @@
   - ① sorry 门：未传 `names`（整文件验收）整文件不得有 `sorry`；传 `names`（逐节点验收）目标定理不得依赖 `sorryAx`，文件内其他 `sorry` 行如实列出但不计入
   - ② 自定义 `axiom` 声明门：发现即不通过
   - ③ 公理门：源文件临时副本追加 `#print axioms`，经 `lake env lean` / `lean` 执行，依赖公理须为 `propext` / `Classical.choice` / `Quot.sound` 子集；`sorryAx` 记为目标含 sorry，其他非标准公理记违规；临时副本检查后删除
-  - ④ 陈述比对：传 `blueprint` 时按 `lean_name`（全名或短名）匹配蓝图节点，与源码提取的类型签名逐字比对（仅折叠空白），不一致时并列蓝图 / 源码两行
+  - ④ 陈述比对：传 `blueprint` 时按 `lean_name`（全名或短名）匹配蓝图节点，与源码提取的类型签名逐字比对（仅折叠空白），不一致时并列蓝图、源码两行
   - 结论行明确「通过，可回写蓝图 status=proved」或「不通过——原因…不得标记 proved」
 - **接入**：`default_tools()` 纳入 `BLUEPRINT_TOOLS`、`VERIFY_TOOLS`；系统提示词增加工作纪律第 7 条「蓝图驱动」、两工具说明与「长程任务流程（蓝图驱动，可断点续传）」五步；`ui.summarize_tool` 支持两工具；`tests/test_cli_e2e.py` 工具集合更新为 16 个
-- **测试**：新增 `tests/test_blueprint_verify.py` 16 项（蓝图：解析、拓扑序、init / add / update / status / next / show / graph 全流程、断点续传、环与错误分支、不改确认闸门；验证门：注释 / 字符串剥离、sorry 行、axiom 声明、公理输出解析、陈述规范化、输入错误、真实 Lean 4 集成——整文件通过、部分 sorry 的目标范围、自定义 axiom 拒绝、编译错误拒绝、蓝图陈述一致与篡改不一致）；总计 101 项（默认执行 97 项，4 项联网用例需 `LEANPILOT_ONLINE_TESTS=1`）
+- **测试**：新增 `tests/test_blueprint_verify.py` 16 项（蓝图：解析、拓扑序、init / add / update / status / next / show / graph 全流程、断点续传、环与错误分支、不改确认闸门；验证门：注释、字符串剥离、sorry 行、axiom 声明、公理输出解析、陈述规范化、输入错误、真实 Lean 4 集成——整文件通过、部分 sorry 的目标范围、自定义 axiom 拒绝、编译错误拒绝、蓝图陈述一致与篡改不一致）；总计 101 项（默认执行 97 项，4 项联网用例需 `LEANPILOT_ONLINE_TESTS=1`）
 
 ### 验证
 
 - `python3 -m unittest discover -s tests`：101 项通过（skipped=4）
-- 真机 Lean 4.37.1 集成：整文件 / 单目标验收、sorry、自定义 axiom、编译错误、陈述一致与不一致各分支按预期判定
-- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v05`，`Proofs.lean` 两个 sorry 定理）：blueprint init → add 两节点（mul_one 依赖 add_zero）→ next 取 add_zero → edit → lean_check → lean_verify(names=Demo.add_zero, blueprint=…) 通过 → update proved → next 取 mul_one → edit → lean_verify 通过 → update proved → 整文件 lean_verify 通过（公理合规 2/2、陈述一致 2/2）；共 18 次工具调用，累计输入 94336 / 输出 1600 tokens
+- 真机 Lean 4.37.1 集成：整文件、单目标验收、sorry、自定义 axiom、编译错误、陈述一致与不一致各分支按预期判定
+- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v05`，`Proofs.lean` 两个 sorry 定理）：blueprint init → add 两节点（mul_one 依赖 add_zero）→ next 取 add_zero → edit → lean_check → lean_verify(names=Demo.add_zero, blueprint=…) 通过 → update proved → next 取 mul_one → edit → lean_verify 通过 → update proved → 整文件 lean_verify 通过（公理合规 2/2、陈述一致 2/2）；共 18 次工具调用，累计输入 94336、输出 1600 tokens
 - 未做（留给后续）：多角色并行调度（当前是单智能体 + 蓝图顺序自底向上）、纯 PDF 论文解析、独立符号表
 
 ## [0.4.0] - 2026-12-27
@@ -105,7 +128,7 @@
 
 - 联网实测：`LEANPILOT_ONLINE_TESTS=1 python3 -m unittest tests.test_papers` 18 项全部通过（含 arXiv 检索与 `1510.03465` 定理抽取）
 - 真机抽取 arXiv:1510.03465：识别 12 条定理类环境（Theorem 6、Lemma 5、Remark 1），标题、label、陈述清理正常；`match_mathlib` 返回 `Nat.primeCounting`、`Nat.infinite_setOf_prime_and_modEq`、`ArithmeticFunction.LSeries_vonMangoldt_eq`、`riemannZeta_ne_zero_of_one_le_re` 等候选（无直接对应 PNT 渐近式声明）
-- DeepSeek `deepseek-flash` 端到端：`paper_search`（arXiv 5 条）→ `paper_theorems`（match_mathlib=true，前 3 条定理 + 候选）→ 总结；用量 输入 8697 / 输出 319 tokens
+- DeepSeek `deepseek-flash` 端到端：`paper_search`（arXiv 5 条）→ `paper_theorems`（match_mathlib=true，前 3 条定理 + 候选）→ 总结；用量 输入 8697、输出 319 tokens
 
 ## [0.3.0] - 2026-12-27
 
@@ -116,9 +139,9 @@
 - **定理检索工具 `lean_search`**（`leanpilot/tools/lean_search.py`）
   - `source=leansearch`：LeanSearch 新接口 `POST https://leansearch.net/search`（旧 `/api/search` 已 404），按自然语言描述返回定理名、类型、模块、文档；可用 `LEANPILOT_LEANSEARCH_URL` 覆盖地址
   - `source=loogle`：`GET https://loogle.lean-lang.org/json?query=...`，按名称或类型签名检索；服务返回空对象（索引未就绪）时明确报错、不伪造结果；可用 `LEANPILOT_LOOGLE_URL` 覆盖地址
-  - `source=local`：扫描项目目录（及 `LEANPILOT_MATHLIB_PATH` 或 `.lake/packages/mathlib/Mathlib`）内 `.lean` 声明，按名称 / 关键词 / 签名片段匹配，离线可用；6 秒预算、跳过 `.lake`/`.git` 等目录
+  - `source=local`：扫描项目目录（及 `LEANPILOT_MATHLIB_PATH` 或 `.lake/packages/mathlib/Mathlib`）内 `.lean` 声明，按名称、关键词、签名片段匹配，离线可用；6 秒预算、跳过 `.lake`、`.git` 等目录
   - `source=auto`（默认）：先本地，未命中依次 LeanSearch、Loogle，逐级降级并报告失败原因
-- **`lean_step` 新增 `mode` 参数**：`insert`（默认，插入到该行之后）/ `replace`（用 tactic 替换该行，用于替换 `sorry`、`skip`）；插入模式下若遇到 `No goals to be solved` 附带提示改用 `replace`
+- **`lean_step` 新增 `mode` 参数**：`insert`（默认，插入到该行之后）、`replace`（用 tactic 替换该行，用于替换 `sorry`、`skip`）；插入模式下若遇到 `No goals to be solved` 附带提示改用 `replace`
 - **测试**：新增 `tests/test_lean_search.py`（声明解析、匹配排序、LeanSearch / Loogle 返回解析、联网用例默认跳过）；`tests/test_lean.py` 增补 `replace` 模式与提示用例；总计 67 项（默认执行 65 项，2 项联网用例需 `LEANPILOT_ONLINE_TESTS=1`）
 
 ### 变更
@@ -130,7 +153,7 @@
 ### 验证
 
 - LeanSearch 真机返回 3 条（`Even.add` 等），`auto` 在空工程自动降级到 LeanSearch 成功；Loogle 当前返回 `{}`，工具报告 `ValueError: Loogle 返回缺少 hits 字段` 并正常结束
-- DeepSeek `deepseek-flash` 端到端：`read` → `lean_search`（auto 命中 LeanSearch）→ `lean_step`（`mode=replace` 试跑 `exact Nat.mul_comm a b`，无剩余目标、无错误）→ `edit` → `lean_check` 通过；用量 输入 22096 / 输出 556 tokens
+- DeepSeek `deepseek-flash` 端到端：`read` → `lean_search`（auto 命中 LeanSearch）→ `lean_step`（`mode=replace` 试跑 `exact Nat.mul_comm a b`，无剩余目标、无错误）→ `edit` → `lean_check` 通过；用量 输入 22096、输出 556 tokens
 
 ## [0.2.0] - 2026-12-27
 
@@ -139,29 +162,29 @@ Lean 工具层：智能体可直接看见证明状态，不再只靠整文件 `l
 ### 新增
 
 - **五个 Lean 工具**（`leanpilot/tools/lean.py`）
-  - `lean_build`：封装 `lake build [targets]`，解析错误 / 警告（含多行消息合并）并回传结构化摘要；识别「未配置 defaultTargets 导致 Nothing to build」的假成功
+  - `lean_build`：封装 `lake build [targets]`，解析错误、警告（含多行消息合并）并回传结构化摘要；识别「未配置 defaultTargets 导致 Nothing to build」的假成功
   - `lean_check`：`lake env lean <file>`（无工程时 `lean <file>`），只查单文件，快于整工程构建
-  - `lean_diagnostics`：经 Lean 语言服务器取单文件实时诊断（错误 / 警告 / 信息，带行列号）
+  - `lean_diagnostics`：经 Lean 语言服务器取单文件实时诊断（错误、警告、信息，带行列号）
   - `lean_goal`：取指定位置（1 起始行、列）的证明目标，返回 `case … ⊢ …` 文本
   - `lean_step`：把一行 tactic 临时插入指定行之后试跑（缩进跟随该行，行尾为 `by` 时多缩进 2 格），返回执行后的剩余目标与新增诊断，不写回原文件
 - **Lean LSP 客户端**（`leanpilot/lean_lsp.py`）
   - 自动选择 `lake env lean --server` 或 `lean --server`，经 stdin/stdout 走 JSON-RPC
   - 处理 `textDocument/publishDiagnostics`、`$/lean/fileProgress`、`$/lean/plainGoal`；按文件内容哈希复用会话，按项目根目录缓存进程，退出时自动关闭
-  - 自动在 PATH 与 `~/.elan/bin` 中查找 `lean` / `lake`
+  - 自动在 PATH 与 `~/.elan/bin` 中查找 `lean`、`lake`
 - **系统提示词**：补充 Lean 工具说明与标准流程（read → edit → lean_step → lean_check / lean_build）
-- **确认闸门**：`lean_build`、`lean_check` 与 write / edit / bash 同列，交互模式需确认
+- **确认闸门**：`lean_build`、`lean_check` 与 write、edit、bash 同列，交互模式需确认
 - **测试**：新增 12 项 Lean 测试（解析单测 + 真实 Lean 4 集成测试，未安装 Lean 自动跳过）；总计 59 项
 
 ### 验证
 
 - 云主机 elan 安装 Lean 4 v4.37.1，真实 Lake 工程跑通全部 5 个工具
-- DeepSeek（`deepseek-flash`）端到端消 sorry：模型自行 `read` → `lean_step` 试跑 `exact Nat.add_comm a b` → `edit` → `lean_check` 通过（错误 0、警告 0），用量 输入 13368 / 输出 350 tokens
+- DeepSeek（`deepseek-flash`）端到端消 sorry：模型自行 `read` → `lean_step` 试跑 `exact Nat.add_comm a b` → `edit` → `lean_check` 通过（错误 0、警告 0），用量 输入 13368、输出 350 tokens
 
 ## [0.1.1] - 2026-12-27
 
 ### 新增
 
-- 每轮结束后显示 token 用量（本轮与累计的输入 / 输出），便于控制费用
+- 每轮结束后显示 token 用量（本轮与累计的输入、输出），便于控制费用
 - `/clear` 同时重置用量统计
 
 ### 变更
@@ -190,7 +213,7 @@ Lean 工具层：智能体可直接看见证明状态，不再只靠整文件 `l
   - 工具调用循环、最大步数保护、未知工具与非法参数容错回传
   - 历史过长时自动压缩早期过长工具输出
 - **命令行**
-  - 交互模式：`/clear`、`/help`、`/exit`，`write` / `edit` / `bash` 逐项确认，`-y` 跳过
+  - 交互模式：`/clear`、`/help`、`/exit`，`write`、`edit`、`bash` 逐项确认，`-y` 跳过
   - 单次模式：`leanpilot -p "任务"`
   - 配置：命令行参数 > 环境变量 > `~/.leanpilot/config.json`；按 `ANTHROPIC_API_KEY` / `DEEPSEEK_API_KEY` / `OPENAI_API_KEY` 自动探测
 - **测试**：43 项单元测试 + 端到端冒烟测试（本地假模型服务跑通完整工具循环）
