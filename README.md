@@ -4,7 +4,7 @@
 
 从零编写，不基于任何现有 Coding Agent 框架或扩展包；运行时零第三方依赖（只用 Python 标准库）。
 
-当前版本 **v0.6.0**：内核六个工具（文件读写改、终端执行、联网检索），Lean 工具层六个工具（构检、诊断、目标、单步试跑、定理检索），论文工具两个（论文检索、LaTeX 源定理清单与 Mathlib 候选匹配），长程编排两个（蓝图、独立验证门）。共十六个工具。
+当前版本 **v0.7.0**（打磨收尾版）：内核六个工具（文件读写改、终端执行、联网检索），Lean 工具层六个工具（构检、诊断、目标、单步试跑、定理检索），论文工具两个（论文检索、LaTeX 源定理清单与 Mathlib 候选匹配），长程编排两个（蓝图、独立验证门）。共十六个工具。
 
 ## 特性
 
@@ -18,6 +18,7 @@
 - **用量可见**：每轮结束显示本轮与累计 token 用量，便于控制费用
 - **上下文保护**：单个工具结果硬截断；历史过长时自动压缩最早的过长工具输出；连续相同工具调用第 3 次起拦截（防刷 token）
 - **接口稳健**：模型接口遇 429 / 5xx 瞬态错误自动重试（最多 3 次，优先 Retry-After，上限 10 秒）
+- **终端体验**：圆角启动横幅；工具结果首行带 ✓ / ✗ / ⎿ 图标并自动标红报错；模型思考时显示进度动画（非终端自动静默）；确认询问回车即放行；交互模式支持 Tab 补全 `/` 命令、上下键历史记录（`~/.leanpilot/history`），可用 `NO_COLOR=1` 关闭配色
 - **联网检索可降级**：`web_search` 按 Tavily → Brave → DuckDuckGo → 必应 顺序自动尝试，无密钥也能用；`web_fetch` 抽取网页正文纯文本
 
 ## 安装
@@ -85,8 +86,14 @@ export DEEPSEEK_API_KEY="sk-..."
 
 ```
 $ leanpilot
-LeanPilot v0.5.0 · 自研终端 AI 编程智能体（Lean 4 形式化证明）
-模型 deepseek-chat · 工作目录 D:\lean-demo
+  ╭─ ● LeanPilot v0.7.0  ·  自研终端 AI 编程智能体  ·  Lean 4 形式化证明
+  │  模型 deepseek-chat  ·  接口 openai
+  │  密钥 sk-***abcd  ·  地址 https://api.deepseek.com/v1
+  │  目录 D:\lean-demo
+  ╰─ 16 个工具就绪  ·  /help 帮助 · /status 状态 · /clear 清空 · Ctrl-D 退出
+
+提示：write / edit / bash / lean_build / lean_check 执行前会确认，回车即放行；加 -y 可全程跳过。
+
 › 读一下 Demo.lean，把最后那个 sorry 补上，然后 lake build 验证
 ```
 
@@ -108,7 +115,7 @@ leanpilot -p "在 demo 目录新建 hello.txt 写入 hello，并读回来确认"
 | `--max-steps N` | 单轮最多调用模型的次数，默认 30 |
 | `--max-tokens N` | 单次回复的最大 token 数 |
 
-交互模式内置命令：`/clear` 清空上下文与用量统计，`/status` 查看模型、用量与当前蓝图进度，`/help` 帮助，`/exit` 退出（或 `Ctrl-D`）。
+交互模式内置命令：`/clear` 清空上下文与用量统计，`/status` 查看模型、用量与当前蓝图进度，`/help` 帮助，`/exit` 退出（或 `Ctrl-D`）。输入 `/` 后按 Tab 补全命令，上下方向键翻阅历史；确认询问时回车或 `y` 放行、`n` 拒绝、`a` 全部放行；模型思考时终端显示进度动画。
 
 ## 内置工具
 
@@ -149,7 +156,7 @@ leanpilot/
 │   ├── llm.py        OpenAI 兼容 / Anthropic 客户端、消息格式转换
 │   ├── agent.py      智能体主循环、历史压缩
 │   ├── prompt.py     系统提示词
-│   ├── ui.py         终端显示与确认询问
+│   ├── ui.py         终端界面：配色、图标、横幅、思考动画、确认询问
 │   ├── lean_lsp.py   Lean 4 语言服务器最小客户端（仅标准库）
 │   └── tools/
 │       ├── __init__.py   工具注册表、确认闸门
@@ -161,7 +168,7 @@ leanpilot/
 │       ├── papers.py     paper_search / paper_theorems（arXiv / S2 / LaTeX 解析）
 │       ├── blueprint.py  blueprint（蓝图：节点 / 依赖 / 状态持久化、断点续传、自底向上调度）
 │       └── verify.py     lean_verify（独立验证门：sorry / axiom / #print axioms / 陈述逐字比对）
-├── tests/            110 项测试（Lean 集成测试需本机 Lean，4 项联网用例默认跳过）
+├── tests/            120 项测试（Lean 集成测试需本机 Lean，4 项联网用例默认跳过）
 ├── docs/ROADMAP.md   版本路线图
 └── CHANGELOG.md      变更记录
 ```
@@ -181,7 +188,8 @@ python -m unittest discover -s tests -v
 - **v0.3** 定理检索：`lean_search`（本地源码 + LeanSearch + Loogle）；待补 Mathlib 常驻索引、Lean State Search
 - **v0.4** 论文检索与对齐：`paper_search`（arXiv / Semantic Scholar）、`paper_theorems`（LaTeX 源定理清单、候选 Mathlib 声明匹配）
 - **v0.5** 长程编排与验证：`blueprint` 蓝图（节点 / 依赖 / 状态持久化、自底向上调度、断点续传）、`lean_verify` 独立验证门（sorry、自定义 axiom、`#print axioms`、陈述逐字比对）
-- **v0.6（当前）** 稳健性与工程级验收：模型接口瞬态重试、重复调用护栏、`lean_verify` 工程级验收（多文件蓝图一次终验）、交互 `/status`；多角色并行调度待后续
+- **v0.6** 稳健性与工程级验收：模型接口瞬态重试、重复调用护栏、`lean_verify` 工程级验收（多文件蓝图一次终验）、交互 `/status`
+- **v0.7（当前 · 收尾）** 终端体验打磨：圆角横幅、结果图标与错误标红、思考动画、确认询问回车放行、Tab 补全与历史记录、柔和配色；项目至此收尾
 
 详见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
