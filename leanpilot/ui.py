@@ -72,6 +72,13 @@ def summarize_tool(name: str, args: dict) -> str:
     if name == "paper_theorems":
         extra = " +Mathlib" if args.get("match_mathlib") else ""
         return _short(f"{args.get('target', '')}{extra}", 80)
+    if name == "blueprint":
+        action = args.get("action", "?")
+        tail = args.get("id") or args.get("path") or ""
+        return _short(f"{action} {tail}", 80)
+    if name == "lean_verify":
+        extra = f" [{args.get('names')}]" if args.get("names") else ""
+        return _short(f"{args.get('path', '')}{extra}", 100)
     return _short(args, 80)
 
 
