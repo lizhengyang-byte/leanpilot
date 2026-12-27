@@ -121,7 +121,7 @@ FS_TOOLS: list[Tool] = [
     ),
     Tool(
         name="write",
-        description="新建文件或整文件覆盖写入（自动创建父目录）。仅用于新建或整体重写，局部修改请用 write。",
+        description="新建文件或整文件覆盖写入（自动创建父目录）。仅用于新建或整体重写，局部修改请用 edit。",
         parameters={
             "type": "object",
             "properties": {
