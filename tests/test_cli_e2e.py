@@ -120,6 +120,28 @@ class TestCLIEndToEnd(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn("未找到 API 密钥", proc.stderr)
 
+    def test_interactive_status_shows_usage_and_blueprint(self):
+        import tempfile
+
+        env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")}
+        env.update({"NO_COLOR": "1", "PYTHONIOENCODING": "utf-8", "PYTHONPATH": str(ROOT)})
+        with tempfile.TemporaryDirectory() as d:
+            env["HOME"] = d
+            blueprint = {
+                "version": 1, "project": "demo",
+                "nodes": [{"id": "a", "status": "proved"}, {"id": "b", "status": "pending"}],
+            }
+            Path(d, "leanpilot_blueprint.json").write_text(json.dumps(blueprint), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-m", "leanpilot", "--api-key", "sk-test",
+                 "--base-url", "http://127.0.0.1:9/v1", "--model", "mock-model"],
+                cwd=d, env=env, input="/status\n/exit\n", capture_output=True, text=True, encoding="utf-8", timeout=60,
+            )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("模型 mock-model", proc.stdout)
+        self.assertIn("累计用量", proc.stdout)
+        self.assertIn("蓝图 leanpilot_blueprint.json：进度 1/2", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

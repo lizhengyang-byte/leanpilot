@@ -120,6 +120,42 @@ class TestAgentLoop(unittest.TestCase):
             self.assertLess(len(tool_msgs[1]["content"]), 1000)
             self.assertIn("compacted", [e[0] for e in events])
 
+    def test_repeat_tool_call_guard(self):
+        with tempfile.TemporaryDirectory() as d:
+            call = {"id": "c1", "name": "bash", "arguments": {"command": "echo hit >> count.txt"}}
+            agent, client, _ = make_agent(
+                [
+                    {"content": "", "tool_calls": [dict(call)]},
+                    {"content": "", "tool_calls": [dict(call)]},
+                    {"content": "", "tool_calls": [dict(call)]},
+                    {"content": "收尾", "tool_calls": []},
+                ],
+                d,
+            )
+            agent.run("重复调用")
+            tool_msgs = [m for m in agent.messages if m["role"] == "tool"]
+            self.assertEqual(len(tool_msgs), 3)
+            self.assertIn("勿原样重试", tool_msgs[1]["content"])  # 第二次仍执行但提示
+            self.assertIn("重复调用拦截", tool_msgs[2]["content"])  # 第三次直接拦截
+            self.assertEqual((Path(d) / "count.txt").read_text(encoding="utf-8").count("hit"), 2)
+
+    def test_non_consecutive_repeat_is_not_blocked(self):
+        with tempfile.TemporaryDirectory() as d:
+            bash = {"id": "c1", "name": "bash", "arguments": {"command": "echo hit >> count.txt"}}
+            agent, client, _ = make_agent(
+                [
+                    {"content": "", "tool_calls": [bash]},
+                    {"content": "", "tool_calls": [{"id": "c2", "name": "read", "arguments": {"path": "count.txt"}}]},
+                    {"content": "", "tool_calls": [dict(bash)]},
+                    {"content": "完", "tool_calls": []},
+                ],
+                d,
+            )
+            agent.run("中断后重来")
+            tool_msgs = [m for m in agent.messages if m["role"] == "tool"]
+            self.assertNotIn("重复调用拦截", "".join(m["content"] for m in tool_msgs))
+            self.assertEqual((Path(d) / "count.txt").read_text(encoding="utf-8").count("hit"), 2)
+
 
 class TestMessageConversion(unittest.TestCase):
     MSGS = [

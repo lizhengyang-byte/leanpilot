@@ -187,6 +187,13 @@ class TestVerifyPure(unittest.TestCase):
             self.assertIn("文件不存在", execute(TOOLS, "lean_verify", {"path": "none.lean"}, ctx))
             Path(d, "a.txt").write_text("x", encoding="utf-8")
             self.assertIn("只接受 .lean", execute(TOOLS, "lean_verify", {"path": "a.txt"}, ctx))
+            self.assertIn("需要 path", execute(TOOLS, "lean_verify", {}, ctx))
+            # 蓝图存在但无 proved 节点 → 拒绝工程级验收
+            execute(TOOLS, "blueprint", {"action": "init"}, ctx)
+            execute(TOOLS, "blueprint", {"action": "add", "id": "p", "statement": "True",
+                                         "lean_name": "p", "file": "A.lean"}, ctx)
+            self.assertIn("尚无 proved 节点",
+                          execute(TOOLS, "lean_verify", {"blueprint": "leanpilot_blueprint.json"}, ctx))
 
 
 GOOD = """namespace Demo
@@ -302,6 +309,51 @@ class TestVerifyWithLean(unittest.TestCase):
         self.assertIn("Demo.mul_one：不一致", out)
         self.assertIn("蓝图：", out)
         self.assertIn("源码：", out)
+
+
+    def test_project_verify_via_blueprint(self):
+        self._write("Good.lean", GOOD)
+        self._write("Extra.lean", "theorem extra_triv : True := trivial\n")
+        bp = "bp_project.json"
+        execute(TOOLS, "blueprint", {"action": "init", "path": bp}, self.ctx)
+        execute(TOOLS, "blueprint", {"action": "add", "path": bp, "id": "add_zero",
+                                     "statement": "(n : Nat) : n + 0 = n",
+                                     "lean_name": "Demo.add_zero", "file": "Good.lean"}, self.ctx)
+        execute(TOOLS, "blueprint", {"action": "add", "path": bp, "id": "mul_one",
+                                     "statement": "(n : Nat) : n * 1 = n",
+                                     "lean_name": "Demo.mul_one", "file": "Good.lean",
+                                     "deps": "add_zero"}, self.ctx)
+        execute(TOOLS, "blueprint", {"action": "add", "path": bp, "id": "extra_triv",
+                                     "statement": ": True", "lean_name": "extra_triv",
+                                     "file": "Extra.lean"}, self.ctx)
+        for nid in ("add_zero", "mul_one", "extra_triv"):
+            execute(TOOLS, "blueprint", {"action": "update", "path": bp, "id": nid, "status": "proved"}, self.ctx)
+
+        out = execute(TOOLS, "lean_verify", {"blueprint": bp}, self.ctx)
+        self.assertIn("lean_verify 工程（蓝图 bp_project.json）：通过", out)
+        self.assertIn("通过文件 2/2", out)
+        self.assertIn("- Good.lean：通过", out)
+        self.assertIn("- Extra.lean：通过", out)
+
+        # 破坏 Extra.lean → 工程级验收失败并列出失败文件详细
+        self._write("Extra.lean", "theorem extra_triv : True := by\n  sorry\n")
+        try:
+            out = execute(TOOLS, "lean_verify", {"blueprint": bp}, self.ctx)
+            self.assertIn("lean_verify 工程（蓝图 bp_project.json）：失败", out)
+            self.assertIn("通过文件 1/2", out)
+            self.assertIn("- Extra.lean：失败", out)
+            self.assertIn("--- Extra.lean 详细 ---", out)
+            self.assertIn("工程级验收不通过", out)
+        finally:
+            self._write("Extra.lean", "theorem extra_triv : True := trivial\n")
+
+        # pending 节点不计入工程级验收
+        execute(TOOLS, "blueprint", {"action": "add", "path": bp, "id": "todo",
+                                     "statement": ": True", "lean_name": "todo",
+                                     "file": "Todo.lean"}, self.ctx)
+        out = execute(TOOLS, "lean_verify", {"blueprint": bp}, self.ctx)
+        self.assertIn("：通过", out.splitlines()[0])
+        self.assertIn("proved 节点 3 个", out)
 
 
 if __name__ == "__main__":
