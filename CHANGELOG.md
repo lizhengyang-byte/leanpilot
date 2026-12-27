@@ -2,6 +2,35 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.6.0] - 2026-12-27
+
+稳健性与工程级验收打磨：模型接口瞬态错误重试、智能体重复调用护栏、`lean_verify` 工程级验收（多文件蓝图一次终验）、交互 `/status`。工具总数仍 16，零第三方依赖不变。
+
+### 新增
+
+- **模型接口瞬态重试**（`leanpilot/llm.py`）
+  - 状态码 `429 / 500 / 502 / 503 / 504 / 529` 自动重试，最多 3 次（`RETRY_MAX_ATTEMPTS = 3`）
+  - 等待优先 `Retry-After`（截断到 `RETRY_MAX_WAIT = 10` 秒），否则 `2**(attempt-1)` 秒退避；400 等非瞬态错误、网络错误、非法 JSON 照旧直接抛出
+  - 模块级 `_sleep = time.sleep` 便于测试替换
+- **重复调用护栏**（`leanpilot/agent.py`）
+  - 连续相同工具与参数：第 2 次照常执行并附加「勿原样重试」提示；第 3 次起（`LOOP_GUARD_LIMIT = 3`）拦截不执行并回报「重复调用拦截」；中间隔有其他工具调用则重新计数
+- **`lean_verify` 工程级验收**（`leanpilot/tools/verify.py`）
+  - 省略 `path` 只传 `blueprint` 时，按蓝图 `proved` 节点分组到 `file`，逐文件做 sorry / axiom / `#print axioms` / 陈述比对验收并汇总：输出首行「通过|失败（文件 N 个；proved 节点 M 个；通过文件 P/N；无法验收节点 S 个）」，失败时列失败文件及详细
+  - 既无 `path` 也无 `blueprint`、或蓝图无 `proved` 节点时报错拒绝；缺 `file` / `lean_name` 的 proved 节点记为无法验收并判失败
+- **交互 `/status`**（`leanpilot/cli.py`）：显示模型 / 接口 / URL / 工作目录、累计用量与消息数、当前目录蓝图进度（proved/total 与 pending/failed/blocked 计数）
+- **提示词同步**（`leanpilot/prompt.py`）：全部节点 proved 后以 `lean_verify(blueprint=…)` 做工程级终验
+
+### 测试
+
+- 新增 `tests/test_llm_retry.py` 5 项（本地 HTTP 服务：429 + 503 后成功、持续 500 三次后抛出、Anthropic 529 重试、400 不重试、`_retry_wait` 边界）
+- `tests/test_agent.py` 增 2 项（重复调用拦截、非连续重复放行）；`tests/test_cli_e2e.py` 增 1 项（`/status` 显示用量与蓝图进度）；`tests/test_blueprint_verify.py` 增 1 项（工程级验收通过、失败与跳过 pending）及输入错误用例
+- 总计 110 项（4 项联网用例默认跳过）
+
+### 验证
+
+- `python3 -m unittest discover -s tests`：110 项通过（skipped=4）
+- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v06`，两节点均为 proved）：模型直接调用 `lean_verify(blueprint=leanpilot_blueprint.json)`，返回「通过（文件 1 个；proved 节点 2 个；通过文件 1/1；无法验收节点 0 个）」并正确汇报结论；1 次工具调用，输入 9486 / 输出 140 tokens
+
 ## [0.5.0] - 2026-12-27
 
 长程编排与独立验证：新增 `blueprint` 蓝图（节点、依赖与状态持久化，断点续传，自底向上调度）与 `lean_verify` 独立验证门（sorry、自定义 axiom、`#print axioms` 公理合规、蓝图陈述逐字比对）。工具总数 16，仍零第三方依赖。
@@ -118,7 +147,7 @@ Lean 工具层：智能体可直接看见证明状态，不再只靠整文件 `l
 
 ## [0.1.0] - 2026-12-27
 
-首个版本：自研终端 AI 编程智能体内核。
+首个版本：自研终端 AI 编程体内核。
 
 ### 新增
 
