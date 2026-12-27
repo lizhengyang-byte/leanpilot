@@ -190,7 +190,15 @@ class OpenAIClient(BaseClient):
                     "arguments": _parse_arguments(fn.get("arguments")),
                 }
             )
-        return {"content": content, "tool_calls": calls}
+        usage = data.get("usage") or {}
+        return {
+            "content": content,
+            "tool_calls": calls,
+            "usage": {
+                "input": int(usage.get("prompt_tokens") or 0),
+                "output": int(usage.get("completion_tokens") or 0),
+            },
+        }
 
 
 class AnthropicClient(BaseClient):
@@ -238,7 +246,15 @@ class AnthropicClient(BaseClient):
                         "arguments": args if isinstance(args, dict) else {},
                     }
                 )
-        return {"content": "".join(parts), "tool_calls": calls}
+        usage = data.get("usage") or {}
+        return {
+            "content": "".join(parts),
+            "tool_calls": calls,
+            "usage": {
+                "input": int(usage.get("input_tokens") or 0),
+                "output": int(usage.get("output_tokens") or 0),
+            },
+        }
 
 
 def build_client(cfg) -> BaseClient:

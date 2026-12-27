@@ -20,6 +20,7 @@ class Agent:
     max_steps: int = 30
     max_history_chars: int = 400_000
     messages: list[dict] = field(default_factory=list)
+    usage: dict = field(default_factory=lambda: {"input": 0, "output": 0})  # 累计 token 用量
     on_event: EventHandler | None = None
 
     def _emit(self, kind: str, **data) -> None:
@@ -36,6 +37,9 @@ class Agent:
 
         for _ in range(max(1, self.max_steps)):
             resp = self.client.chat(self.system_prompt, self.messages, schemas)
+            u = resp.get("usage") or {}
+            self.usage["input"] += int(u.get("input") or 0)
+            self.usage["output"] += int(u.get("output") or 0)
             content = resp.get("content") or ""
             calls = resp.get("tool_calls") or []
 

@@ -15,10 +15,20 @@ from .tools import ToolContext, default_tools
 from .tools.bash import shell_name
 
 HELP_TEXT = """可用命令：
-  /clear   清空对话上下文，重新开始
+  /clear   清空对话上下文与用量统计，重新开始
   /help    显示本帮助
   /exit    退出（或 Ctrl-D）
 """
+
+
+def _report_usage(before: dict, usage: dict) -> None:
+    """每轮结束后打印 token 用量，便于控制费用。"""
+    print(
+        ui.dim(
+            f"tokens：本轮 输入 {usage['input'] - before['input']} / 输出 {usage['output'] - before['output']}；"
+            f"累计 输入 {usage['input']} / 输出 {usage['output']}"
+        )
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -101,8 +111,10 @@ def main(argv: list[str] | None = None) -> int:
     # ---------------- 单次执行模式 ----------------
     if one_shot:
         assert task is not None
+        before = dict(agent.usage)
         try:
             agent.run(task)
+            _report_usage(before, agent.usage)
             return 0
         except LLMError as exc:
             print(ui.red(f"模型调用失败：{exc}"), file=sys.stderr)
@@ -137,11 +149,14 @@ def main(argv: list[str] | None = None) -> int:
             continue
         if user_input == "/clear":
             agent.clear()
-            print(ui.dim("已清空上下文。"))
+            agent.usage.update(input=0, output=0)
+            print(ui.dim("已清空上下文与用量统计。"))
             continue
 
+        before = dict(agent.usage)
         try:
             agent.run(user_input)
+            _report_usage(before, agent.usage)
         except LLMError as exc:
             print(ui.red(f"模型调用失败：{exc}"), file=sys.stderr)
         except KeyboardInterrupt:
