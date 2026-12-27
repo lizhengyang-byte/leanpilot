@@ -219,11 +219,13 @@ def _clip(text, limit: int = 160) -> str:
 
 def lean_verify(
     ctx: ToolContext,
-    path: str,
+    path: str = "",
     names: str = "",
     blueprint: str = "",
     timeout: int = 180,
 ) -> str:
+    if not str(path or "").strip():
+        return _verify_project(ctx, blueprint, timeout)
     p = _resolve(ctx, path)
     if not p.exists():
         return f"错误：文件不存在：{p}"
@@ -422,6 +424,68 @@ def lean_verify(
     return "\n".join(lines)
 
 
+def _verify_project(ctx: ToolContext, blueprint: str, timeout: int = 180) -> str:
+    """工程级验收：按蓝图 status=proved 的节点分组到文件，逐文件走完整验证门（含陈述比对）。"""
+    bp_arg = str(blueprint or "").strip()
+    if not bp_arg:
+        return "错误：lean_verify 需要 path（验收单个 .lean 文件）或 blueprint（按蓝图 proved 节点做工程级验收）。"
+    try:
+        bx = load_blueprint(_resolve(ctx, bp_arg))
+    except BlueprintError as exc:
+        return f"错误：{exc}"
+    nodes = [n for n in bx.get("nodes", []) if n.get("status") == "proved"]
+    if not nodes:
+        return "错误：蓝图尚无 proved 节点，工程级验收无可验收内容（先逐节点 lean_verify，再 update status=proved）。"
+
+    by_file: dict[str, list[str]] = {}
+    skipped: list[str] = []
+    for n in nodes:
+        if n.get("file") and n.get("lean_name"):
+            by_file.setdefault(str(n["file"]), []).append(str(n["lean_name"]))
+        else:
+            skipped.append(str(n.get("id") or "?"))
+
+    results: list[tuple[str, bool, str]] = []  # (file, ok, 完整输出)
+    for file, file_names in by_file.items():
+        if not _resolve(ctx, file).exists():
+            results.append((file, False, f"错误：文件不存在：{file}"))
+            continue
+        out = lean_verify(ctx, path=file, names=" ".join(file_names), blueprint=bp_arg, timeout=timeout)
+        first = out.splitlines()[0] if out.splitlines() else out
+        ok = first.startswith("lean_verify ") and "：通过" in first
+        results.append((file, ok, out))
+
+    passed = sum(1 for _f, ok, _d in results if ok)
+    ok_all = bool(results) and passed == len(results) and not skipped
+    head = (
+        f"lean_verify 工程（蓝图 {bp_arg}）：{'通过' if ok_all else '失败'}"
+        f"（文件 {len(results)} 个；proved 节点 {len(nodes)} 个；通过文件 {passed}/{len(results)}；"
+        f"无法验收节点 {len(skipped)} 个）"
+    )
+    lines = [head]
+    for file, ok, _detail in results:
+        lines.append(f"- {file}：{'通过' if ok else '失败'}")
+    if skipped:
+        lines.append("- 无法验收（缺 file 或 lean_name）：" + "、".join(skipped))
+    for file, ok, detail in results:
+        if not ok:
+            lines.append(f"--- {file} 详细 ---")
+            lines.append(detail)
+    if ok_all:
+        lines.append("结论：工程级验收通过——全部 proved 节点逐文件核验：无 sorry、公理合规、陈述一致。")
+    else:
+        reasons: list[str] = []
+        bad_files = [f for f, ok, _d in results if not ok]
+        if bad_files:
+            reasons.append("失败文件：" + "、".join(bad_files) + "（详细见上）")
+        if skipped:
+            reasons.append("无法验收节点：" + "、".join(skipped))
+        if not results:
+            reasons.append("无可用 file 的 proved 节点")
+        lines.append("结论：工程级验收不通过——" + "；".join(reasons) + "。不得对外声称完工。")
+    return "\n".join(lines)
+
+
 VERIFY_TOOLS: list[Tool] = [
     Tool(
         name="lean_verify",
@@ -429,16 +493,17 @@ VERIFY_TOOLS: list[Tool] = [
             "独立验证门：不看自述，直接验收 Lean 文件——① sorry：未传 names 时整文件不得有 sorry，传 names 时目标定理不得依赖 sorryAx；"
             "② 文件内不得有自定义 axiom 声明；③ 对每个目标定理跑 #print axioms，依赖公理须限于 propext / Classical.choice / Quot.sound；"
             "④ 传 blueprint 时按 lean_name 与蓝图节点逐字比对定理陈述（仅折叠空白）。四项全过才算通过。"
+            "省略 path 只传 blueprint 时做工程级验收：按蓝图 proved 节点分组到文件，逐文件走完整验证门并汇总。"
         ),
         parameters={
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "待验收的 .lean 文件"},
+                "path": {"type": "string", "description": "待验收的 .lean 文件；省略且传 blueprint 时做工程级验收"},
                 "names": {"type": "string", "description": "目标定理声明名，空格或逗号分隔；省略则整文件验收（全部 theorem / lemma 与全文件 sorry）"},
-                "blueprint": {"type": "string", "description": "可选：蓝图文件路径，用于定理陈述逐字比对"},
+                "blueprint": {"type": "string", "description": "可选：蓝图文件路径，用于定理陈述逐字比对；省略 path 时必填（工程级验收）"},
                 "timeout": {"type": "integer", "description": "超时秒数，默认 180"},
             },
-            "required": ["path"],
+            "required": [],
         },
         handler=lean_verify,
     ),
