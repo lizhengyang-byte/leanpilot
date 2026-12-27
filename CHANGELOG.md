@@ -2,6 +2,31 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.2.0] - 2026-12-27
+
+Lean 工具层：智能体可直接看见证明状态，不再只靠整文件 `lake build`。仍为零第三方依赖，仅用 Python 标准库。
+
+### 新增
+
+- **五个 Lean 工具**（`leanpilot/tools/lean.py`）
+  - `lean_build`：封装 `lake build [targets]`，解析错误 / 警告（含多行消息合并）并回传结构化摘要；识别「未配置 defaultTargets 导致 Nothing to build」的假成功
+  - `lean_check`：`lake env lean <file>`（无工程时 `lean <file>`），只查单文件，快于整工程构建
+  - `lean_diagnostics`：经 Lean 语言服务器取单文件实时诊断（错误 / 警告 / 信息，带行列号）
+  - `lean_goal`：取指定位置（1 起始行、列）的证明目标，返回 `case … ⊢ …` 文本
+  - `lean_step`：把一行 tactic 临时插入指定行之后试跑（缩进跟随该行，行尾为 `by` 时多缩进 2 格），返回执行后的剩余目标与新增诊断，不写回原文件
+- **Lean LSP 客户端**（`leanpilot/lean_lsp.py`）
+  - 自动选择 `lake env lean --server` 或 `lean --server`，经 stdin/stdout 走 JSON-RPC
+  - 处理 `textDocument/publishDiagnostics`、`$/lean/fileProgress`、`$/lean/plainGoal`；按文件内容哈希复用会话，按项目根目录缓存进程，退出时自动关闭
+  - 自动在 PATH 与 `~/.elan/bin` 中查找 `lean` / `lake`
+- **系统提示词**：补充 Lean 工具说明与标准流程（read → edit → lean_step → lean_check / lean_build）
+- **确认闸门**：`lean_build`、`lean_check` 与 write / edit / bash 同列，交互模式需确认
+- **测试**：新增 12 项 Lean 测试（解析单测 + 真实 Lean 4 集成测试，未安装 Lean 自动跳过）；总计 59 项
+
+### 验证
+
+- 云主机 elan 安装 Lean 4 v4.37.1，真实 Lake 工程跑通全部 5 个工具
+- DeepSeek（`deepseek-flash`）端到端消 sorry：模型自行 `read` → `lean_step` 试跑 `exact Nat.add_comm a b` → `edit` → `lean_check` 通过（错误 0、警告 0），用量 输入 13368 / 输出 350 tokens
+
 ## [0.1.1] - 2026-12-27
 
 ### 新增

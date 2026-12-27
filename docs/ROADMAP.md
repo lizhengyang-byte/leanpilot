@@ -9,15 +9,17 @@
 - v0.1.1：每轮显示 token 用量，便于控制费用
 - 验收：47 项测试通过；端到端冒烟跑通工具循环；联网检索实测可用；DeepSeek 真机联调通过（v0.1.1）
 
-## v0.2 —— Lean 工具层
+## v0.2 —— Lean 工具层（已完成，v0.2.0）
 
 目标：让智能体看得见证明状态，不再只靠整文件 `lake build`。
 
-- `lean_goal`：取指定位置的证明目标
-- `lean_diagnostics`：取诊断（错误 / 警告，按严重级与位置）
-- `lean_build`：封装 `lake build`，只回传错误位置与首条关键信息
-- `lean_step`：单步或小批量试 tactic（REPL / Pantograph）
-- 验收：单文件消 sorry 闭环；20 题基准 ≥ 60% 无 sorry 通过
+- `lean_build`：封装 `lake build`，返回错误 / 警告结构化摘要；识别未配置 defaultTargets 的假成功
+- `lean_check`：单文件检查（`lake env lean` / `lean`）
+- `lean_diagnostics`：经 Lean 语言服务器取诊断
+- `lean_goal`：取指定位置的证明目标（`$/lean/plainGoal`）
+- `lean_step`：临时插入一行 tactic 试跑，取执行后剩余目标与新增诊断（不写回原文件）
+- 验收：59 项测试通过（含真实 Lean 4 集成测试）；DeepSeek `deepseek-flash` 端到端消 sorry 闭环跑通（read → lean_step → edit → lean_check，输入 13368 / 输出 350 tokens）
+- 遗留：20 题基准 ≥ 60% 无 sorry 通过，列入 v0.2.1 补测
 
 ## v0.3 —— 定理检索
 
