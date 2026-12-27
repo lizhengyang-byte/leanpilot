@@ -85,7 +85,13 @@ class TestCLIEndToEnd(unittest.TestCase):
         self.assertEqual(first["model"], "mock-model")
         self.assertEqual(first["messages"][0]["role"], "system")
         tool_names = {t["function"]["name"] for t in first["tools"]}
-        self.assertEqual(tool_names, {"read", "write", "edit", "bash", "web_search", "web_fetch"})
+        self.assertEqual(
+            tool_names,
+            {
+                "read", "write", "edit", "bash", "web_search", "web_fetch",
+                "lean_build", "lean_check", "lean_diagnostics", "lean_goal", "lean_step",
+            },
+        )
         # 第二次请求里应带上 bash 的执行结果
         second_msgs = _Handler.calls[1]["messages"]
         self.assertEqual(second_msgs[-1]["role"], "tool")
