@@ -16,9 +16,34 @@ from .tools.bash import shell_name
 
 HELP_TEXT = """可用命令：
   /clear   清空对话上下文与用量统计，重新开始
+  /status  查看当前模型、接口、累计用量与蓝图进度
   /help    显示本帮助
   /exit    退出（或 Ctrl-D）
 """
+
+
+def status_text(agent: Agent, cfg, cwd: Path) -> str:
+    """交互命令 /status：当前模型、接口、累计用量与蓝图进度。"""
+    from .tools.blueprint import BlueprintError, counts, load_blueprint
+
+    lines = [
+        f"模型 {cfg.model} · 接口 {cfg.provider} · {cfg.base_url or '默认'}",
+        f"工作目录 {cwd}",
+        f"累计用量：输入 {agent.usage['input']} / 输出 {agent.usage['output']}；上下文消息 {len(agent.messages)} 条",
+    ]
+    bp = cwd / "leanpilot_blueprint.json"
+    if bp.exists():
+        try:
+            c = counts(load_blueprint(bp))
+            lines.append(
+                f"蓝图 {bp.name}：进度 {c['proved']}/{c['total']}"
+                f"（pending {c['pending']}，failed {c['failed']}，blocked {c['blocked']}）"
+            )
+        except BlueprintError as exc:
+            lines.append(f"蓝图 {bp.name}：读取失败——{exc}")
+    else:
+        lines.append("蓝图：当前目录无 leanpilot_blueprint.json")
+    return "\n".join(lines)
 
 
 def _report_usage(before: dict, usage: dict) -> None:
@@ -146,6 +171,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if user_input == "/help":
             print(HELP_TEXT)
+            continue
+        if user_input == "/status":
+            print(status_text(agent, cfg, cwd))
             continue
         if user_input == "/clear":
             agent.clear()

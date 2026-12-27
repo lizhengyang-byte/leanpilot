@@ -8,6 +8,9 @@ from typing import Callable
 
 from .tools import Tool, ToolContext, execute
 
+# 同一工具 + 相同参数连续重复达到该次数后，不再执行，直接回拦截消息（省 token、防死循环）
+LOOP_GUARD_LIMIT = 3
+
 EventHandler = Callable[[str, dict], None]
 
 
@@ -34,6 +37,8 @@ class Agent:
         """执行一轮任务，返回最终答复文本。模型接口异常向上抛出（LLMError）。"""
         self.messages.append({"role": "user", "content": user_input})
         schemas = [t.schema() for t in self.tools]
+        last_key: str | None = None
+        streak = 0
 
         for _ in range(max(1, self.max_steps)):
             resp = self.client.chat(self.system_prompt, self.messages, schemas)
@@ -54,10 +59,22 @@ class Agent:
                 name = call.get("name") or ""
                 args = call.get("arguments") or {}
                 self._emit("tool_call", name=name, args=args)
-                if "_raw" in args and len(args) == 1:
+                key = name + "\n" + json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
+                if key == last_key:
+                    streak += 1
+                else:
+                    last_key, streak = key, 1
+                if streak >= LOOP_GUARD_LIMIT:
+                    result = (
+                        f"错误：重复调用拦截——相同工具与参数的调用已连续出现 {streak} 次，本次未执行。"
+                        "不要原样重试：先读上一次结果，换参数或换思路，必要时用 lean_search / web_search 查证。"
+                    )
+                elif "_raw" in args and len(args) == 1:
                     result = f"错误：工具 {name} 的参数不是合法 JSON：{str(args['_raw'])[:200]}"
                 else:
                     result = execute(self.tools, name, args, self.ctx)
+                    if streak == LOOP_GUARD_LIMIT - 1:
+                        result += f"\n（提示：与上一次调用完全相同，已连续重复 {streak} 次；勿原样重试。）"
                 self._emit("tool_result", name=name, args=args, result=result)
                 self.messages.append(
                     {
