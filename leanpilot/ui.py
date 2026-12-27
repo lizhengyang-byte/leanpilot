@@ -67,6 +67,11 @@ def summarize_tool(name: str, args: dict) -> str:
         return _short(f"{args.get('path', '')}:{args.get('line', '?')} ⟶ {args.get('tactic', '')}", 100)
     if name == "lean_search":
         return _short(f"{args.get('query', '')}（{args.get('source', 'auto')}）", 80)
+    if name == "paper_search":
+        return _short(f"{args.get('query', '')}（{args.get('source', 'auto')}）", 80)
+    if name == "paper_theorems":
+        extra = " +Mathlib" if args.get("match_mathlib") else ""
+        return _short(f"{args.get('target', '')}{extra}", 80)
     return _short(args, 80)
 
 

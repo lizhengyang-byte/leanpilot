@@ -90,6 +90,7 @@ class TestCLIEndToEnd(unittest.TestCase):
             {
                 "read", "write", "edit", "bash", "web_search", "web_fetch",
                 "lean_build", "lean_check", "lean_diagnostics", "lean_goal", "lean_step", "lean_search",
+                "paper_search", "paper_theorems",
             },
         )
         # 第二次请求里应带上 bash 的执行结果
