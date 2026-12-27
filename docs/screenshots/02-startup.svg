@@ -1,0 +1,146 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="912" height="674" viewBox="0 0 912 674" role="img" aria-label="leanpilot — help &amp; status">
+<style>.s0{}.s1{opacity:.55}.s2{fill:#82beff}.s3{font-weight:700}.s4{fill:#baa0ff}</style>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1524"/><stop offset="1" stop-color="#080c15"/></linearGradient>
+<linearGradient id="bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#182236"/><stop offset="1" stop-color="#111927"/></linearGradient>
+<filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.45"/></filter>
+<linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.06"/><stop offset="0.35" stop-color="#ffffff" stop-opacity="0"/></linearGradient>
+</defs>
+<rect x="4" y="4" width="904" height="666" rx="14" ry="14" fill="url(#bg)" stroke="#2a3648" stroke-width="1.2" filter="url(#shadow)"/>
+<path d="M18 4 H894 Q908 4 908 18 V38 H4 V18 Q4 4 18 4 Z" fill="url(#bar)"/>
+<line x1="4" y1="38" x2="908" y2="38" stroke="#26324a" stroke-width="1"/>
+<circle cx="22" cy="19.0" r="6" fill="#ff5f57"/>
+<circle cx="42" cy="19.0" r="6" fill="#febc2e"/>
+<circle cx="62" cy="19.0" r="6" fill="#28c840"/>
+<text x="456.0" y="23.5" text-anchor="middle" font-family="'JetBrains Mono','SF Mono','Cascadia Mono',Menlo,Consolas,monospace" font-size="12.5" fill="#8d9bb2">leanpilot — help &amp; status</text>
+<rect x="4" y="4" width="904" height="666" rx="14" ry="14" fill="url(#sheen)" pointer-events="none"/>
+<g font-family="'JetBrains Mono','SF Mono','Cascadia Mono','Fira Code','DejaVu Sans Mono','Noto Sans Mono CJK SC','Sarasa Mono SC',Consolas,monospace" font-size="15.0" fill="#d7deea">
+<text x="24" y="66.3" xml:space="preserve">
+<tspan class="s0">  </tspan>
+<tspan class="s1">╭─</tspan>
+<tspan class="s0"> </tspan>
+<tspan class="s2">●</tspan>
+<tspan class="s0"> </tspan>
+<tspan class="s3">LeanPilot</tspan>
+<tspan class="s0"> </tspan>
+<tspan class="s1">v0.8.0</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">·</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s4">自研终端 AI 编程智能体</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">·</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">Lean 4 形式化证明</tspan>
+</text>
+<text x="24" y="89.3" xml:space="preserve">
+<tspan class="s0">  </tspan>
+<tspan class="s1">│</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">模型</tspan>
+<tspan class="s0"> </tspan>
+<tspan class="s3">deepseek-flash</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">·</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">接口</tspan>
+<tspan class="s0"> openai</tspan>
+</text>
+<text x="24" y="112.3" xml:space="preserve">
+<tspan class="s0">  </tspan>
+<tspan class="s1">│</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">密钥</tspan>
+<tspan class="s0"> sk-***2e13  </tspan>
+<tspan class="s1">·</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">地址</tspan>
+<tspan class="s0"> https://api.deepseek.com/v1</tspan>
+</text>
+<text x="24" y="135.3" xml:space="preserve">
+<tspan class="s0">  </tspan>
+<tspan class="s1">│</tspan>
+<tspan class="s0">  </tspan>
+<tspan class="s1">目录</tspan>
+<tspan class="s0"> /tmp/lp_showcase</tspan>
+</text>
+<text x="24" y="158.3" xml:space="preserve">
+<tspan class="s0">  </tspan>
+<tspan class="s1">╰─</tspan>
+<tspan class="s0"> </tspan>
+<tspan class="s1">16 个工具就绪  ·</tspan>
+<tspan class="s0">  /help 帮助 · /status 状态 · /clear 清空 · Ctrl-D 退出</tspan>
+</text>
+<text x="24" y="181.3" xml:space="preserve">
+</text>
+<text x="24" y="204.3" xml:space="preserve">
+<tspan class="s1">提示：write / edit / bash / lean_build / lean_check 执行前会确认，回车即放行；加 -y 可全程跳过。</tspan>
+</text>
+<text x="24" y="227.3" xml:space="preserve">
+</text>
+<text x="24" y="250.3" xml:space="preserve">
+<tspan class="s2">› </tspan>
+<tspan class="s0">/help</tspan>
+</text>
+<text x="24" y="273.3" xml:space="preserve">
+<tspan class="s0">可用命令：</tspan>
+</text>
+<text x="24" y="296.3" xml:space="preserve">
+<tspan class="s0">  /clear   清空对话上下文与用量统计，重新开始</tspan>
+</text>
+<text x="24" y="319.3" xml:space="preserve">
+<tspan class="s0">  /status  查看当前模型、接口、累计用量与蓝图进度</tspan>
+</text>
+<text x="24" y="342.3" xml:space="preserve">
+<tspan class="s0">  /help    显示本帮助</tspan>
+</text>
+<text x="24" y="365.3" xml:space="preserve">
+<tspan class="s0">  /exit    退出（或 Ctrl-D）</tspan>
+</text>
+<text x="24" y="388.3" xml:space="preserve">
+</text>
+<text x="24" y="411.3" xml:space="preserve">
+<tspan class="s0">小技巧：输入 / 后按 Tab 补全命令；上下方向键翻阅历史；</tspan>
+</text>
+<text x="24" y="434.3" xml:space="preserve">
+<tspan class="s0">        变更类工具确认时，回车或 y 放行、n 拒绝、a 全部放行；</tspan>
+</text>
+<text x="24" y="457.3" xml:space="preserve">
+<tspan class="s0">        任务较长时行尾加反斜杠可续到下一行；重新配置运行 leanpilot --setup。</tspan>
+</text>
+<text x="24" y="480.3" xml:space="preserve">
+</text>
+<text x="24" y="503.3" xml:space="preserve">
+<tspan class="s2">› </tspan>
+<tspan class="s0">/status</tspan>
+</text>
+<text x="24" y="526.3" xml:space="preserve">
+<tspan class="s3">模型</tspan>
+<tspan class="s0"> deepseek-flash </tspan>
+<tspan class="s1">·</tspan>
+<tspan class="s0"> </tspan>
+<tspan class="s1">接口</tspan>
+<tspan class="s0"> openai </tspan>
+<tspan class="s1">·</tspan>
+<tspan class="s0"> https://api.deepseek.com/v1</tspan>
+</text>
+<text x="24" y="549.3" xml:space="preserve">
+<tspan class="s3">工作目录</tspan>
+<tspan class="s0"> /tmp/lp_showcase</tspan>
+</text>
+<text x="24" y="572.3" xml:space="preserve">
+<tspan class="s3">累计用量</tspan>
+<tspan class="s0">：输入 0 / 输出 0；上下文消息 0 条</tspan>
+</text>
+<text x="24" y="595.3" xml:space="preserve">
+<tspan class="s0">蓝图 leanpilot_blueprint.json：进度 1/2（pending 1，failed 0，blocked 0）</tspan>
+</text>
+<text x="24" y="618.3" xml:space="preserve">
+<tspan class="s2">› </tspan>
+<tspan class="s0">/exit</tspan>
+</text>
+<text x="24" y="641.3" xml:space="preserve">
+<tspan class="s0">再见。</tspan>
+</text>
+</g>
+</svg>
