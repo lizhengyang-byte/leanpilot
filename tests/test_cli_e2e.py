@@ -93,9 +93,11 @@ class TestCLIEndToEnd(unittest.TestCase):
         self.assertIn("exit_code: 0", second_msgs[-1]["content"])
 
     def test_version(self):
+        from leanpilot import __version__
+
         proc = subprocess.run([sys.executable, "-m", "leanpilot", "--version"], cwd=str(ROOT), capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("leanpilot 0.1.0", proc.stdout)
+        self.assertIn(f"leanpilot {__version__}", proc.stdout)
 
     def test_missing_key_exits_2(self):
         import tempfile

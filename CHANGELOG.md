@@ -2,6 +2,18 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.1.1] - 2026-12-27
+
+### 新增
+
+- 每轮结束后显示 token 用量（本轮与累计的输入 / 输出），便于控制费用
+- `/clear` 同时重置用量统计
+
+### 变更
+
+- 模型客户端解析响应中的 `usage` 字段（OpenAI 兼容 `prompt_tokens` / `completion_tokens`，Anthropic `input_tokens` / `output_tokens`）
+- DeepSeek 真机联调通过：OpenAI 兼容端点与 Anthropic 兼容端点均能完成工具调用循环（deepseek-flash）
+
 ## [0.1.0] - 2026-12-27
 
 首个版本：自研终端 AI 编程智能体内核。
