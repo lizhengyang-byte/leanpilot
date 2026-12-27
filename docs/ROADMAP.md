@@ -36,9 +36,11 @@
 - 验收：85 项测试通过（4 项联网用例默认跳过）；联网实测 `1510.03465` 抽出 12 条定理并给出候选 Mathlib 声明；DeepSeek `deepseek-flash` 端到端跑通（paper_search → paper_theorems → 总结，输入 8697 / 输出 319 tokens）
 - 待补：纯 PDF 论文解析（当前明确报错）；独立符号表（把论文记号逐项映射到 Mathlib 类型，当前由 LeanSearch 候选 + 智能体归纳）
 
-## v0.5 —— 长程编排与验证（下一步）
+## v0.5 —— 长程编排与验证（已完成，v0.5.0）
 
-- blueprint 蓝图：Lean 骨架、证明依赖图、系统记录三合一
-- 多角色：规划 → 证明 → 修复 → 验收；自底向上并行消 sorry
-- 断点续传；独立验证门（`#print axioms`、陈述逐字比对）
-- 验收：3 篇论文主定理或 3 个多文件工程，无 sorry、公理合规
+- blueprint 蓝图：`leanpilot/tools/blueprint.py`，JSON 持久化节点（id / kind / statement / lean_name / file / deps / status / notes），七个动作：`init / add / update / status / next / show / graph`；`next` 按依赖自底向上调度，只返回依赖已全部 `proved` 的节点；环、未知依赖、重复 id 拒绝
+- 断点续传：蓝图文件是唯一进度依据，新一轮先 `status` 看进度，再从 `next` 继续
+- 独立验证门：`lean_verify`（`leanpilot/tools/verify.py`）——sorry（整文件或目标定理范围）、自定义 `axiom` 声明、`#print axioms` 公理合规（白名单 propext / Classical.choice / Quot.sound）、与蓝图节点逐字比对陈述（仅折叠空白）
+- 流程纪律：规划（init / add）→ 证明（next 取节点）→ 修复（lean_check / lean_diagnostics）→ 验收（lean_verify 通过后 update status=proved），写入系统提示词
+- 验收：101 项测试通过（4 项联网默认跳过）；真机 Lean 4.37.1 各判定分支通过；DeepSeek `deepseek-flash` 端到端双节点蓝图（依赖调度 → 逐节点验收 → 整文件终验，输入 94336 / 输出 1600 tokens）；按用户决定不做基准解题，改为工具验收
+- 未做（后续版本）：多角色并行调度（当前为单智能体按蓝图顺序自底向上；规划 → 证明 → 修复 → 验收以流程纪律落地，未拆独立角色进程）；验收原列的「3 篇论文主定理 / 3 个多文件工程」按用户「只做工具、不解题」决定不做

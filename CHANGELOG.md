@@ -2,6 +2,33 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.5.0] - 2026-12-27
+
+长程编排与独立验证：新增 `blueprint` 蓝图（节点、依赖与状态持久化，断点续传，自底向上调度）与 `lean_verify` 独立验证门（sorry、自定义 axiom、`#print axioms` 公理合规、蓝图陈述逐字比对）。工具总数 16，仍零第三方依赖。
+
+### 新增
+
+- **蓝图工具 `blueprint`**（`leanpilot/tools/blueprint.py`）
+  - 蓝图文件默认 `leanpilot_blueprint.json`：`{version, project, nodes[]}`，节点含 `id / kind / statement / lean_name / file / deps / status / notes`
+  - `action=init`（`force=true` 才允许覆盖）；`add`（id 合法性、未知依赖、自依赖、重复 id 一律拒绝）；`update`（改 `status` 为 `pending / proved / failed / blocked`，或改 `statement / lean_name / file / kind / deps / notes`）；`status`（进度计数、可执行、阻塞及待解依赖、failed / blocked 待处理项）；`next`（只返回依赖已全部 `proved` 的节点，按拓扑序，默认最多 5 个，无则列出阻塞原因或全部完成）；`show`；`graph`（Kahn 拓扑序，依赖在前，有环报错）
+  - 供断点续传：蓝图是唯一进度依据，新一轮先 `status` 再从 `next` 继续；蓝图写入为系统记录，不进交互确认闸门
+- **独立验证门 `lean_verify`**（`leanpilot/tools/verify.py`）
+  - 纯函数：`strip_lean_comments`（去 `--` 行注释、可嵌套 `/- -/` 块注释、字符串内部，保留行号）、`find_sorry_lines`、`find_axiom_decls`、`parse_axioms_output`、`normalize_statement`（仅折叠空白）、`names_match`、`collect_declarations`（跟踪 `namespace` / `section` / `end` 补全限定名）
+  - ① sorry 门：未传 `names`（整文件验收）整文件不得有 `sorry`；传 `names`（逐节点验收）目标定理不得依赖 `sorryAx`，文件内其他 `sorry` 行如实列出但不计入
+  - ② 自定义 `axiom` 声明门：发现即不通过
+  - ③ 公理门：源文件临时副本追加 `#print axioms`，经 `lake env lean` / `lean` 执行，依赖公理须为 `propext` / `Classical.choice` / `Quot.sound` 子集；`sorryAx` 记为目标含 sorry，其他非标准公理记违规；临时副本检查后删除
+  - ④ 陈述比对：传 `blueprint` 时按 `lean_name`（全名或短名）匹配蓝图节点，与源码提取的类型签名逐字比对（仅折叠空白），不一致时并列蓝图 / 源码两行
+  - 结论行明确「通过，可回写蓝图 status=proved」或「不通过——原因…不得标记 proved」
+- **接入**：`default_tools()` 纳入 `BLUEPRINT_TOOLS`、`VERIFY_TOOLS`；系统提示词增加工作纪律第 7 条「蓝图驱动」、两工具说明与「长程任务流程（蓝图驱动，可断点续传）」五步；`ui.summarize_tool` 支持两工具；`tests/test_cli_e2e.py` 工具集合更新为 16 个
+- **测试**：新增 `tests/test_blueprint_verify.py` 16 项（蓝图：解析、拓扑序、init / add / update / status / next / show / graph 全流程、断点续传、环与错误分支、不改确认闸门；验证门：注释 / 字符串剥离、sorry 行、axiom 声明、公理输出解析、陈述规范化、输入错误、真实 Lean 4 集成——整文件通过、部分 sorry 的目标范围、自定义 axiom 拒绝、编译错误拒绝、蓝图陈述一致与篡改不一致）；总计 101 项（默认执行 97 项，4 项联网用例需 `LEANPILOT_ONLINE_TESTS=1`）
+
+### 验证
+
+- `python3 -m unittest discover -s tests`：101 项通过（skipped=4）
+- 真机 Lean 4.37.1 集成：整文件 / 单目标验收、sorry、自定义 axiom、编译错误、陈述一致与不一致各分支按预期判定
+- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v05`，`Proofs.lean` 两个 sorry 定理）：blueprint init → add 两节点（mul_one 依赖 add_zero）→ next 取 add_zero → edit → lean_check → lean_verify(names=Demo.add_zero, blueprint=…) 通过 → update proved → next 取 mul_one → edit → lean_verify 通过 → update proved → 整文件 lean_verify 通过（公理合规 2/2、陈述一致 2/2）；共 18 次工具调用，累计输入 94336 / 输出 1600 tokens
+- 未做（留给后续）：多角色并行调度（当前是单智能体 + 蓝图顺序自底向上）、纯 PDF 论文解析、独立符号表
+
 ## [0.4.0] - 2026-12-27
 
 论文检索与对齐：新增 `paper_search` 与 `paper_theorems`，可从 arXiv 论文的 LaTeX 源抽取可形式化定理清单并匹配候选 Mathlib 声明。工具总数 14，仍零第三方依赖。
