@@ -10,31 +10,55 @@ from __future__ import annotations
 
 import json
 import socket
+import time
 import urllib.error
 import urllib.request
 
 DEFAULT_TIMEOUT = 300
+
+# 瞬态错误重试：429 限流与 5xx 服务端错误最多尝试 RETRY_MAX_ATTEMPTS 次
+RETRY_STATUS = frozenset({429, 500, 502, 503, 504, 529})
+RETRY_MAX_ATTEMPTS = 3
+RETRY_MAX_WAIT = 10.0  # 单次退避上限（秒），Retry-After 超出也截断到此值
+
+_sleep = time.sleep  # 测试可替换，避免真等
 
 
 class LLMError(RuntimeError):
     pass
 
 
+def _retry_wait(headers, attempt: int) -> float:
+    """优先取 Retry-After（截断上限），否则指数退避 1s、2s…"""
+    try:
+        val = headers.get("Retry-After") if headers is not None else None
+        if val is not None and str(val).strip() != "":
+            return max(0.0, min(float(val), RETRY_MAX_WAIT))
+    except (TypeError, ValueError):
+        pass
+    return float(min(2 ** (attempt - 1), RETRY_MAX_WAIT))
+
+
 def _post_json(url: str, payload: dict, headers: dict, timeout: int = DEFAULT_TIMEOUT) -> dict:
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(
-        url, data=data, method="POST", headers={"Content-Type": "application/json", **headers}
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")[:600]
-        raise LLMError(f"接口返回 HTTP {exc.code}：{body}") from None
-    except urllib.error.URLError as exc:
-        raise LLMError(f"无法连接模型接口：{exc.reason}") from None
-    except (socket.timeout, TimeoutError):
-        raise LLMError(f"模型接口超过 {timeout}s 未响应") from None
+    for attempt in range(1, RETRY_MAX_ATTEMPTS + 1):
+        req = urllib.request.Request(
+            url, data=data, method="POST", headers={"Content-Type": "application/json", **headers}
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+            break
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")[:600]
+            if exc.code in RETRY_STATUS and attempt < RETRY_MAX_ATTEMPTS:
+                _sleep(_retry_wait(exc.headers, attempt))
+                continue
+            raise LLMError(f"接口返回 HTTP {exc.code}：{body}") from None
+        except urllib.error.URLError as exc:
+            raise LLMError(f"无法连接模型接口：{exc.reason}") from None
+        except (socket.timeout, TimeoutError):
+            raise LLMError(f"模型接口超过 {timeout}s 未响应") from None
     try:
         return json.loads(raw)
     except json.JSONDecodeError:
