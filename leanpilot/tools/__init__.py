@@ -48,13 +48,14 @@ MUTATING_TOOLS = ("write", "edit", "bash", "lean_build", "lean_check")
 
 
 def default_tools() -> list[Tool]:
-    """全部内置工具：read / write / edit / bash / web_search / web_fetch + Lean 5 件套。"""
+    """全部内置工具：read / write / edit / bash / web_search / web_fetch + Lean 6 件套。"""
     from .bash import BASH_TOOLS
     from .fs import FS_TOOLS
     from .lean import LEAN_TOOLS
+    from .lean_search import LEAN_SEARCH_TOOLS
     from .web import WEB_TOOLS
 
-    return [*FS_TOOLS, *BASH_TOOLS, *WEB_TOOLS, *LEAN_TOOLS]
+    return [*FS_TOOLS, *BASH_TOOLS, *WEB_TOOLS, *LEAN_TOOLS, *LEAN_SEARCH_TOOLS]
 
 
 def execute(tools: list[Tool], name: str, args: dict, ctx: ToolContext) -> str:

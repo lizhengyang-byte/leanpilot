@@ -65,6 +65,8 @@ def summarize_tool(name: str, args: dict) -> str:
         return f"{args.get('path', '')}:{args.get('line', '?')}:{args.get('column', 1)}"
     if name == "lean_step":
         return _short(f"{args.get('path', '')}:{args.get('line', '?')} ⟶ {args.get('tactic', '')}", 100)
+    if name == "lean_search":
+        return _short(f"{args.get('query', '')}（{args.get('source', 'auto')}）", 80)
     return _short(args, 80)
 
 

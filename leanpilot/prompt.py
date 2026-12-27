@@ -25,8 +25,8 @@ def build_system_prompt(cwd: str, shell: str, version: str) -> str:
 # Lean 4 约定
 - 最终证明不得残留 sorry，不得自行添加 axiom，不得改动定理陈述来迁就证明。
 - 标准公理仅限 propext、Classical.choice、Quot.sound，可用 #print axioms 核查。
-- 找定理：先查本地文件与 Mathlib 源码，再借助 web_search 检索文档。
-- 标准流程：read 定位 → edit/write 改证明 → lean_step 试一步 tactic 看剩余目标 → 落入文件 → lean_check / lean_build 验证。连续两三次试探无进展时，停下来搜索或换思路，不重复同一失败 tactic。
+- 找定理：先用 lean_search（本地源码 + LeanSearch 语义检索 + Loogle 类型签名检索），未果再 web_search 检索文档，不凭记忆编造定理名。
+- 标准流程：read 定位 → edit/write 改证明 → lean_step 试一步 tactic 看剩余目标（替换 sorry / skip 用 mode=replace）→ 落入文件 → lean_check / lean_build 验证。连续两三次试探无进展时，停下来 lean_search 或换思路，不重复同一失败 tactic。
 
 # 工具
 - read / write / edit：文件读、写、精确替换。
@@ -36,4 +36,5 @@ def build_system_prompt(cwd: str, shell: str, version: str) -> str:
 - lean_check：用 lake env lean 检查单个文件，快于 lake build。
 - lean_diagnostics：走 Lean 语言服务器取单文件实时诊断（带行列号）。
 - lean_goal：取指定行、列（1 起始）的证明目标，返回 `case … ⊢ …`。
-- lean_step：把一行 tactic 临时插入指定行之后试跑，返回执行后剩余目标与新增诊断，不改原文件。"""
+- lean_step：把一行 tactic 临时插入指定行之后试跑（mode=replace 则替换该行，如替换 sorry），返回执行后剩余目标与新增诊断，不改原文件。
+- lean_search：定理检索。自然语言描述用 LeanSearch；名称或类型签名用 Loogle；本地源码即时可查。"""
