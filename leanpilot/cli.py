@@ -1,0 +1,150 @@
+"""命令行入口：交互式终端与 -p 单次执行两种模式。"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import __version__, ui
+from .agent import Agent
+from .config import ConfigError, load_config, mask_key
+from .llm import LLMError, build_client
+from .prompt import build_system_prompt
+from .tools import ToolContext, default_tools
+from .tools.bash import shell_name
+
+HELP_TEXT = """可用命令：
+  /clear   清空对话上下文，重新开始
+  /help    显示本帮助
+  /exit    退出（或 Ctrl-D）
+"""
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="leanpilot",
+        description="LeanPilot：自研终端 AI 编程智能体（面向 Lean 4 形式化证明）",
+    )
+    p.add_argument("prompt", nargs="*", help="任务内容；省略则进入交互模式")
+    p.add_argument("-p", "--print", dest="print_prompt", metavar="TASK", help="单次执行：跑完任务即退出（非交互环境下不请求确认）")
+    p.add_argument("--model", help="模型名（覆盖 LEANPILOT_MODEL 与配置文件）")
+    p.add_argument("--base-url", help="接口基础地址（OpenAI 兼容服务）")
+    p.add_argument("--api-key", help="API 密钥（建议改用环境变量，避免留在命令历史里）")
+    p.add_argument("--provider", choices=["openai", "anthropic"], help="接口类型：openai=OpenAI 兼容（默认），anthropic=Anthropic Messages")
+    p.add_argument("--max-steps", type=int, help="单轮最多调用模型的次数，默认 30")
+    p.add_argument("--max-tokens", type=int, help="单次回复的最大 token 数")
+    p.add_argument("-y", "--yes", action="store_true", help="交互模式下不逐项确认 write / edit / bash")
+    p.add_argument("-V", "--version", action="version", version=f"leanpilot {__version__}")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+
+    try:
+        cfg = load_config(
+            api_key=args.api_key,
+            base_url=args.base_url,
+            model=args.model,
+            provider=args.provider,
+            max_steps=args.max_steps,
+            max_tokens=args.max_tokens,
+        )
+    except ConfigError as exc:
+        print(f"配置错误：{exc}", file=sys.stderr)
+        return 2
+
+    cwd = Path.cwd()
+    client = build_client(cfg)
+    tools = default_tools()
+
+    task = args.print_prompt if args.print_prompt is not None else (" ".join(args.prompt).strip() or None)
+    one_shot = args.print_prompt is not None or task is not None
+
+    approve_all = {"flag": bool(args.yes)}
+
+    def confirm(name: str, summary: str) -> bool:
+        if approve_all["flag"]:
+            return True
+        choice = ui.ask_confirm(name, summary)
+        if choice == "a":
+            approve_all["flag"] = True
+            return True
+        return choice == "y"
+
+    ctx = ToolContext(cwd=cwd, confirm=None if one_shot and not sys.stdin.isatty() else confirm)
+
+    def on_event(kind: str, data: dict) -> None:
+        if kind == "assistant":
+            text = (data.get("text") or "").strip()
+            if text:
+                print(f"\n{text}\n")
+        elif kind == "tool_call":
+            ui.print_tool_call(data["name"], data.get("args") or {})
+        elif kind == "tool_result":
+            ui.print_tool_result(data.get("result") or "")
+        elif kind == "error":
+            print(ui.red(f"错误：{data.get('message')}"), file=sys.stderr)
+        elif kind == "compacted":
+            print(ui.dim("（上下文过长，已压缩早期工具输出）"))
+
+    agent = Agent(
+        client=client,
+        tools=tools,
+        system_prompt=build_system_prompt(str(cwd), shell_name(), __version__),
+        ctx=ctx,
+        max_steps=cfg.max_steps,
+        on_event=on_event,
+    )
+
+    # ---------------- 单次执行模式 ----------------
+    if one_shot:
+        assert task is not None
+        try:
+            agent.run(task)
+            return 0
+        except LLMError as exc:
+            print(ui.red(f"模型调用失败：{exc}"), file=sys.stderr)
+            return 1
+        except KeyboardInterrupt:
+            print("\n已中断。", file=sys.stderr)
+            return 130
+
+    # ---------------- 交互模式 ----------------
+    ui.banner(__version__, cfg.model, str(cwd))
+    if not args.yes:
+        print(ui.dim("write / edit / bash 执行前会询问确认；加 -y 可跳过。") + "\n")
+    print(ui.dim(f"接口 {cfg.provider} · {cfg.base_url or '默认'} · 密钥 {mask_key(cfg.api_key)}") + "\n")
+
+    while True:
+        try:
+            user_input = input(ui.cyan("› ")).strip()
+        except KeyboardInterrupt:
+            print("\n（Ctrl-D 退出）")
+            continue
+        except EOFError:
+            print("\n再见。")
+            return 0
+
+        if not user_input:
+            continue
+        if user_input in ("/exit", "/quit", ":q"):
+            print("再见。")
+            return 0
+        if user_input == "/help":
+            print(HELP_TEXT)
+            continue
+        if user_input == "/clear":
+            agent.clear()
+            print(ui.dim("已清空上下文。"))
+            continue
+
+        try:
+            agent.run(user_input)
+        except LLMError as exc:
+            print(ui.red(f"模型调用失败：{exc}"), file=sys.stderr)
+        except KeyboardInterrupt:
+            print("\n" + ui.yellow("已中断本轮。"))
+        except Exception as exc:  # noqa: BLE001 - 交互模式不因单轮异常退出
+            print(ui.red(f"运行出错：{type(exc).__name__}: {exc}"), file=sys.stderr)
