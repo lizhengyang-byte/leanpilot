@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -21,7 +22,8 @@ HELP_TEXT = """可用命令：
   /exit    退出（或 Ctrl-D）
 
 小技巧：输入 / 后按 Tab 补全命令；上下方向键翻阅历史；
-        变更类工具确认时，回车或 y 放行、n 拒绝、a 全部放行。
+        变更类工具确认时，回车或 y 放行、n 拒绝、a 全部放行；
+        任务较长时行尾加反斜杠可续到下一行；重新配置运行 leanpilot --setup。
 """
 
 _COMMANDS = ("/clear", "/status", "/help", "/exit")
@@ -73,14 +75,94 @@ def _save_readline(hist) -> None:
         pass
 
 
+def join_continuation(first: str, reader) -> str:
+    """行尾反斜杠续行：把多行拼接为一条任务（保留换行）。reader 返回下一行，None 表示输入结束。"""
+    parts = [first.rstrip()]
+    while parts[-1].endswith("\\"):
+        parts[-1] = parts[-1][:-1].rstrip()
+        nxt = reader()
+        if nxt is None:
+            break
+        parts.append(nxt.strip())
+    return "\n".join(part for part in parts if part != "").strip()
+
+
+def run_setup(input_fn=input, secret_fn=None) -> int:
+    """配置向导：交互式写入 ~/.leanpilot/config.json（权限 600）。"""
+    import getpass
+    import json
+
+    from .config import CONFIG_PATH, PRESETS
+
+    def ask(label: str, default: str = "") -> str:
+        tip = f"（默认 {default}）" if default else ""
+        try:
+            ans = input_fn(f"{label}{tip}：").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\n已取消。")
+            raise SystemExit(0) from None
+        return ans or default
+
+    print(ui.bold("LeanPilot 配置向导"))
+    print(ui.dim(f"配置文件：{CONFIG_PATH}"))
+    preset = ask("服务商 preset（deepseek / openai / anthropic）", "deepseek").lower()
+    kind, url, model, _env = PRESETS.get(preset, ("openai", "", "", ""))
+    provider = ask("接口类型（openai / anthropic）", kind)
+    if provider not in ("openai", "anthropic"):
+        print(f"配置错误：接口类型只能是 openai 或 anthropic：{provider}")
+        return 2
+    default_url = url or ("https://api.anthropic.com" if provider == "anthropic" else "https://api.openai.com/v1")
+    base_url = ask("接口地址 base_url", default_url)
+    model_name = ask("模型名 model", model)
+    if not model_name:
+        print("配置错误：模型名不能为空。")
+        return 2
+    if secret_fn is None and sys.stdin.isatty():
+        try:
+            secret = getpass.getpass("API 密钥（输入不显示）：").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\n已取消。")
+            raise SystemExit(0) from None
+    else:
+        secret = (secret_fn or input_fn)("API 密钥：").strip()
+    if not secret:
+        print("配置错误：API 密钥不能为空。")
+        return 2
+    data = {
+        "provider": provider,
+        "api_key": secret,
+        "base_url": base_url,
+        "model": model_name,
+        "max_steps": 30,
+        "timeout": 300,
+    }
+    try:
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        CONFIG_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        try:
+            os.chmod(CONFIG_PATH, 0o600)
+        except OSError:
+            pass
+    except OSError as exc:
+        print(f"配置错误：无法写入 {CONFIG_PATH}：{exc}")
+        return 2
+    print(ui.green("配置已保存") + f"：{CONFIG_PATH}")
+    print(ui.dim("下一步：在 Lean 工程目录运行 leanpilot 直接开始；改配置时重跑 leanpilot --setup。"))
+    return 0
+
+
+def _llm_failure_hint() -> str:
+    return ui.dim("提示：检查 API 密钥、接口地址与网络；重新配置可运行 leanpilot --setup。")
+
+
 def status_text(agent: Agent, cfg, cwd: Path) -> str:
     """交互命令 /status：当前模型、接口、累计用量与蓝图进度。"""
     from .tools.blueprint import BlueprintError, counts, load_blueprint
 
     lines = [
-        f"模型 {cfg.model} · 接口 {cfg.provider} · {cfg.base_url or '默认'}",
-        f"工作目录 {cwd}",
-        f"累计用量：输入 {agent.usage['input']} / 输出 {agent.usage['output']}；上下文消息 {len(agent.messages)} 条",
+        f"{ui.bold('模型')} {cfg.model} {ui.dim('·')} {ui.dim('接口')} {cfg.provider} {ui.dim('·')} {cfg.base_url or '默认'}",
+        f"{ui.bold('工作目录')} {cwd}",
+        f"{ui.bold('累计用量')}：输入 {agent.usage['input']} / 输出 {agent.usage['output']}；上下文消息 {len(agent.messages)} 条",
     ]
     bp = cwd / "leanpilot_blueprint.json"
     if bp.exists():
@@ -121,12 +203,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-steps", type=int, help="单轮最多调用模型的次数，默认 30")
     p.add_argument("--max-tokens", type=int, help="单次回复的最大 token 数")
     p.add_argument("-y", "--yes", action="store_true", help="交互模式下不逐项确认 write / edit / bash / lean_build / lean_check")
+    p.add_argument("--setup", action="store_true", help="配置向导：交互填写服务商、模型与密钥并写入 ~/.leanpilot/config.json")
     p.add_argument("-V", "--version", action="version", version=f"leanpilot {__version__}")
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.setup:
+        return run_setup()
 
     try:
         cfg = load_config(
@@ -198,6 +283,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         except LLMError as exc:
             print(ui.red(f"模型调用失败：{exc}"), file=sys.stderr)
+            print(_llm_failure_hint(), file=sys.stderr)
             return 1
         except KeyboardInterrupt:
             print("\n已中断。", file=sys.stderr)
@@ -219,6 +305,10 @@ def main(argv: list[str] | None = None) -> int:
         while True:
             try:
                 user_input = input(ui.cyan("› ")).strip()
+                if user_input.endswith("\\"):
+                    user_input = join_continuation(user_input, lambda: input(ui.cyan("… ")))
+                else:
+                    user_input = user_input.strip()
             except KeyboardInterrupt:
                 print("\n（Ctrl-D 退出）")
                 continue
@@ -228,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
 
             if not user_input:
                 continue
-            _add_history(user_input)
+            _add_history(user_input.replace("\n", " "))
             if user_input in ("/exit", "/quit", ":q"):
                 print("再见。")
                 return 0
@@ -251,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
                 _report_usage(before, agent.usage)
             except LLMError as exc:
                 print(ui.red(f"模型调用失败：{exc}"), file=sys.stderr)
+                print(_llm_failure_hint(), file=sys.stderr)
             except KeyboardInterrupt:
                 print("\n" + ui.yellow("已中断本轮。"))
             except Exception as exc:  # noqa: BLE001 - 交互模式不因单轮异常退出
