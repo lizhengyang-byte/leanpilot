@@ -60,3 +60,12 @@
 - 流畅度：模型思考时终端显示旋转进度动画（后台线程写 stderr，非终端静默）；交互模式接入 `readline` 历史记录（`~/.leanpilot/history`，保留 200 条）与 `/` 命令 Tab 补全；变更确认回车即放行；智能体每次请求模型前发 `thinking` 事件供界面切换动画
 - 验收：120 项测试通过（4 项联网默认跳过）
 - 项目收尾：v0.7.0 为打磨收尾版本；未做项（多角色并行调度、纯 PDF 论文解析、独立符号表、Mathlib 常驻索引）留作后续方向
+
+## v0.8 —— 人性化打磨与多语言主页（已完成，v0.8.0）
+
+- 配置向导：`leanpilot --setup`（deepseek / openai / anthropic 预设、getpass 隐藏密钥、写 `~/.leanpilot/config.json` 权限 600）
+- 交互续行：行尾 `\` 续到下一行（`join_continuation`）；`/status` 标签排版优化；`/help` 补充技巧
+- 失败提示：模型调用失败后给出可操作提示（检查密钥 / 地址 / 网络；重跑 `leanpilot --setup`）
+- 主页：英语为主力的 `README.md`，配 `README.zh-CN.md` / `README.ja.md` / `README.ko.md`；徽章、标志、四张真实终端截图（配置向导 → 启动 /help /status → 自然语言证明流程 → 单定理与工程级终验）；`scripts/ansi_to_svg.py` 把 pty 录制渲染为 SVG
+- 验收：129 项测试通过（4 项联网默认跳过）；`showcase` 工程 + DeepSeek `deepseek-flash` 真机全流程 12 步通过（2/2 proved，输入 62226 / 输出 1520 tokens）
+- 收尾：v0.8.0 为最终交付版本
