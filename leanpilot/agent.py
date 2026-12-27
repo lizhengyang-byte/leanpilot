@@ -41,6 +41,7 @@ class Agent:
         streak = 0
 
         for _ in range(max(1, self.max_steps)):
+            self._emit("thinking")
             resp = self.client.chat(self.system_prompt, self.messages, schemas)
             u = resp.get("usage") or {}
             self.usage["input"] += int(u.get("input") or 0)

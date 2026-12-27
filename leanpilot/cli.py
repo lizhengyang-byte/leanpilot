@@ -19,7 +19,58 @@ HELP_TEXT = """可用命令：
   /status  查看当前模型、接口、累计用量与蓝图进度
   /help    显示本帮助
   /exit    退出（或 Ctrl-D）
+
+小技巧：输入 / 后按 Tab 补全命令；上下方向键翻阅历史；
+        变更类工具确认时，回车或 y 放行、n 拒绝、a 全部放行。
 """
+
+_COMMANDS = ("/clear", "/status", "/help", "/exit")
+
+
+def _setup_readline(cwd: Path):
+    """历史记录（~/.leanpilot/history）与 / 命令补全；无 readline 的环境静默跳过。"""
+    try:
+        import readline
+    except Exception:
+        return None
+    hist = Path.home() / ".leanpilot" / "history"
+    try:
+        if hist.exists():
+            readline.read_history_file(str(hist))
+        readline.set_history_length(200)
+    except OSError:
+        pass
+
+    def complete(text: str, state: int):
+        opts = [c for c in _COMMANDS if c.startswith(text)] if text.startswith("/") else []
+        return opts[state] if state < len(opts) else None
+
+    try:
+        readline.set_completer(complete)
+        readline.set_completer_delims(" \t\n")
+        readline.parse_and_bind("tab: complete")
+    except Exception:
+        pass
+    return hist
+
+
+def _add_history(line: str) -> None:
+    try:
+        import readline
+        readline.add_history(line)
+    except Exception:
+        pass
+
+
+def _save_readline(hist) -> None:
+    if hist is None:
+        return
+    try:
+        import readline
+        hist.parent.mkdir(parents=True, exist_ok=True)
+        readline.write_history_file(str(hist))
+    except Exception:
+        pass
 
 
 def status_text(agent: Agent, cfg, cwd: Path) -> str:
@@ -109,9 +160,13 @@ def main(argv: list[str] | None = None) -> int:
         return choice == "y"
 
     ctx = ToolContext(cwd=cwd, confirm=None if one_shot and not sys.stdin.isatty() else confirm)
+    spinner = ui.Spinner("思考中")
 
     def on_event(kind: str, data: dict) -> None:
-        if kind == "assistant":
+        spinner.stop()
+        if kind == "thinking":
+            spinner.start()
+        elif kind == "assistant":
             text = (data.get("text") or "").strip()
             if text:
                 print(f"\n{text}\n")
@@ -147,47 +202,60 @@ def main(argv: list[str] | None = None) -> int:
         except KeyboardInterrupt:
             print("\n已中断。", file=sys.stderr)
             return 130
+        finally:
+            spinner.stop()
 
     # ---------------- 交互模式 ----------------
-    ui.banner(__version__, cfg.model, str(cwd))
+    ui.banner(
+        __version__, cfg.model, str(cwd),
+        provider=cfg.provider, base_url=cfg.base_url or "",
+        key_masked=mask_key(cfg.api_key), tools=len(tools),
+    )
     if not args.yes:
-        print(ui.dim("write / edit / bash / lean_build / lean_check 执行前会询问确认；加 -y 可跳过。") + "\n")
-    print(ui.dim(f"接口 {cfg.provider} · {cfg.base_url or '默认'} · 密钥 {mask_key(cfg.api_key)}") + "\n")
+        print(ui.dim("提示：write / edit / bash / lean_build / lean_check 执行前会确认，回车即放行；加 -y 可全程跳过。") + "\n")
+    hist = _setup_readline(cwd)
 
-    while True:
-        try:
-            user_input = input(ui.cyan("› ")).strip()
-        except KeyboardInterrupt:
-            print("\n（Ctrl-D 退出）")
-            continue
-        except EOFError:
-            print("\n再见。")
-            return 0
+    try:
+        while True:
+            try:
+                user_input = input(ui.cyan("› ")).strip()
+            except KeyboardInterrupt:
+                print("\n（Ctrl-D 退出）")
+                continue
+            except EOFError:
+                print("\n再见。")
+                return 0
 
-        if not user_input:
-            continue
-        if user_input in ("/exit", "/quit", ":q"):
-            print("再见。")
-            return 0
-        if user_input == "/help":
-            print(HELP_TEXT)
-            continue
-        if user_input == "/status":
-            print(status_text(agent, cfg, cwd))
-            continue
-        if user_input == "/clear":
-            agent.clear()
-            agent.usage.update(input=0, output=0)
-            print(ui.dim("已清空上下文与用量统计。"))
-            continue
+            if not user_input:
+                continue
+            _add_history(user_input)
+            if user_input in ("/exit", "/quit", ":q"):
+                print("再见。")
+                return 0
+            if user_input == "/help":
+                print(HELP_TEXT)
+                continue
+            if user_input == "/status":
+                print(status_text(agent, cfg, cwd))
+                continue
+            if user_input == "/clear":
+                agent.clear()
+                agent.usage.update(input=0, output=0)
+                print(ui.dim("已清空上下文与用量统计。"))
+                continue
 
-        before = dict(agent.usage)
-        try:
-            agent.run(user_input)
-            _report_usage(before, agent.usage)
-        except LLMError as exc:
-            print(ui.red(f"模型调用失败：{exc}"), file=sys.stderr)
-        except KeyboardInterrupt:
-            print("\n" + ui.yellow("已中断本轮。"))
-        except Exception as exc:  # noqa: BLE001 - 交互模式不因单轮异常退出
-            print(ui.red(f"运行出错：{type(exc).__name__}: {exc}"), file=sys.stderr)
+            print(ui.divider())
+            before = dict(agent.usage)
+            try:
+                agent.run(user_input)
+                _report_usage(before, agent.usage)
+            except LLMError as exc:
+                print(ui.red(f"模型调用失败：{exc}"), file=sys.stderr)
+            except KeyboardInterrupt:
+                print("\n" + ui.yellow("已中断本轮。"))
+            except Exception as exc:  # noqa: BLE001 - 交互模式不因单轮异常退出
+                print(ui.red(f"运行出错：{type(exc).__name__}: {exc}"), file=sys.stderr)
+            finally:
+                spinner.stop()
+    finally:
+        _save_readline(hist)
