@@ -4,14 +4,15 @@
 
 从零编写，不基于任何现有 Coding Agent 框架或扩展包；运行时零第三方依赖（只用 Python 标准库）。
 
-当前版本 **v0.1.1**：先把内核做简单、做扎实——文件读写改、终端执行、联网检索，共六个工具。
+当前版本 **v0.2.0**：内核六个工具（文件读写改、终端执行、联网检索）之外，新增 Lean 工具层五个工具——能直接看证明目标、取实时诊断、单步试跑 tactic。
 
 ## 特性
 
 - **六个内置工具**：`read` / `write` / `edit` / `bash` / `web_search` / `web_fetch`
+- **Lean 工具层（五个）**：`lean_build` / `lean_check` / `lean_diagnostics` / `lean_goal` / `lean_step`，经 `lake` / `lean` 命令与 Lean 自带语言服务器（`lean --server`）工作，需本机已安装 Lean 4 工具链（推荐 elan，`lean` / `lake` 在 PATH 或 `~/.elan/bin`）
 - **双接口**：OpenAI 兼容（`/chat/completions`，适用 DeepSeek、通义、Kimi、GLM、vLLM 等）与 Anthropic（`/v1/messages`）
 - **跨平台终端**：Linux / macOS 用 `bash`，Windows PowerShell 下自动改用 `powershell -Command`
-- **安全确认**：交互模式下 `write` / `edit` / `bash` 逐项询问；`-y` 跳过
+- **安全确认**：交互模式下 `write` / `edit` / `bash` / `lean_build` / `lean_check` 逐项询问；`-y` 跳过
 - **用量可见**：每轮结束显示本轮与累计 token 用量，便于控制费用
 - **上下文保护**：单个工具结果硬截断；历史过长时自动压缩最早的过长工具输出
 - **联网检索可降级**：`web_search` 按 Tavily → Brave → DuckDuckGo → 必应 顺序自动尝试，无密钥也能用；`web_fetch` 抽取网页正文纯文本
@@ -81,7 +82,7 @@ export DEEPSEEK_API_KEY="sk-..."
 
 ```
 $ leanpilot
-LeanPilot v0.1.1 · 自研终端 AI 编程智能体（Lean 4 形式化证明）
+LeanPilot v0.2.0 · 自研终端 AI 编程智能体（Lean 4 形式化证明）
 模型 deepseek-chat · 工作目录 D:\lean-demo
 › 读一下 Demo.lean，把最后那个 sorry 补上，然后 lake build 验证
 ```
@@ -116,6 +117,13 @@ leanpilot -p "在 demo 目录新建 hello.txt 写入 hello，并读回来确认"
 | `bash` | 执行终端命令 | 合并输出 + 退出码；默认超时 120s，上限 600s；超长输出保留首尾 |
 | `web_search` | 联网搜索 | 返回标题 / 链接 / 摘要，默认 5 条 |
 | `web_fetch` | 抓取网页正文 | 去脚本样式，抽正文纯文本，默认 2 万字符 |
+| `lean_build` | `lake build [targets]` | 返回成功/失败、错误与警告清单（多行消息合并）；识别未配置 defaultTargets 的假成功；默认超时 600s，上限 1800s |
+| `lean_check` | 检查单个 Lean 文件 | `lake env lean <file>`（无工程时 `lean <file>`）；返回错误与警告清单；默认超时 120s |
+| `lean_diagnostics` | 语言服务器实时诊断 | 返回错误 / 警告 / 信息，带 1 起始行列号 |
+| `lean_goal` | 取证明目标 | 位置为 1 起始的行、列；返回 `case … ⊢ …` 目标文本；无目标时明示 |
+| `lean_step` | 单步试跑 tactic | 把一行 tactic 临时插入指定行之后（缩进跟随该行，行尾为 `by` 多缩进 2 格），返回执行后剩余目标与新增诊断，不写回原文件 |
+
+Lean 工具说明：LSP 会话按项目根目录复用，按文件内容哈希判断是否重新同步；首次打开大工程（如依赖 Mathlib）需等依赖编译缓存就绪，否则会提示超时并建议先 `lean_build` 或 `lake exe cache get`。
 
 ## 项目结构
 
@@ -128,12 +136,14 @@ leanpilot/
 │   ├── agent.py      智能体主循环、历史压缩
 │   ├── prompt.py     系统提示词
 │   ├── ui.py         终端显示与确认询问
+│   ├── lean_lsp.py   Lean 4 语言服务器最小客户端（仅标准库）
 │   └── tools/
 │       ├── __init__.py   工具注册表、确认闸门
 │       ├── fs.py         read / write / edit
 │       ├── bash.py       bash / PowerShell
-│       └── web.py        web_search / web_fetch
-├── tests/            47 项单元测试 + 端到端冒烟测试
+│       ├── web.py        web_search / web_fetch
+│       └── lean.py       lean_build / lean_check / lean_diagnostics / lean_goal / lean_step
+├── tests/            59 项测试（含真实 Lean 4 集成测试，未装 Lean 自动跳过）
 ├── docs/ROADMAP.md   版本路线图
 └── CHANGELOG.md      变更记录
 ```
@@ -148,8 +158,8 @@ python -m unittest discover -s tests -v
 
 ## 路线图
 
-- **v0.1（当前）** 内核：六工具 + 双接口 + 交互/单次两种模式 + token 用量显示
-- **v0.2** Lean 工具层：`lean_goal`、`lean_diagnostics`、`lake build` 结构化摘要、单步 tactic 试跑
+- **v0.1** 内核：六工具 + 双接口 + 交互/单次两种模式 + token 用量显示
+- **v0.2（当前）** Lean 工具层：`lean_build`、`lean_check`、`lean_diagnostics`、`lean_goal`、`lean_step`
 - **v0.3** 定理检索：本地 Mathlib 索引、Loogle、LeanSearch、状态搜索
 - **v0.4** 论文检索：arXiv / Semantic Scholar，LaTeX 源解析，论文符号与 Mathlib 类型对照
 - **v0.5** 长程编排：blueprint 蓝图、多角色分工、断点续传、独立验证门
