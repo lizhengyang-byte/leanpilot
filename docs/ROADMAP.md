@@ -28,14 +28,15 @@
 - Loogle：`GET /json?query=` 客户端已做（`source=loogle`）；服务端 2026-12-27 起返回 `{}`（索引未就绪），工具自动报因降级
 - 待补：Mathlib 全量本地索引常驻（当前为按需扫描）；Lean State Search（按当前目标找前提）；检索命中率度量（需 Mathlib 工程环境）
 
-## v0.4 —— 论文检索与对齐
+## v0.4 —— 论文检索与对齐（已完成，v0.4.0）
 
-- arXiv / Semantic Scholar 检索与下载
-- LaTeX 源解析：抽取定义、引理、定理
-- 论文符号与 Mathlib 类型对照表
-- 验收：给定一篇论文，能列出可形式化的主定理清单并定位所需 Mathlib 概念
+- arXiv / Semantic Scholar 检索：`paper_search`（arXiv 为主，S2 备选并如实报告 429 限流）
+- LaTeX 源解析：`paper_theorems` 下载 arXiv e-print（tar / gzip / 单 tex），抽取 theorem / lemma / definition 等定理类环境，含标题、label、行号、清理后的陈述
+- 论文符号与 Mathlib 类型对照：`match_mathlib=true` 用 LeanSearch 为定理找候选 Mathlib 声明
+- 验收：85 项测试通过（4 项联网用例默认跳过）；联网实测 `1510.03465` 抽出 12 条定理并给出候选 Mathlib 声明；DeepSeek `deepseek-flash` 端到端跑通（paper_search → paper_theorems → 总结，输入 8697 / 输出 319 tokens）
+- 待补：纯 PDF 论文解析（当前明确报错）；独立符号表（把论文记号逐项映射到 Mathlib 类型，当前由 LeanSearch 候选 + 智能体归纳）
 
-## v0.5 —— 长程编排与验证
+## v0.5 —— 长程编排与验证（下一步）
 
 - blueprint 蓝图：Lean 骨架、证明依赖图、系统记录三合一
 - 多角色：规划 → 证明 → 修复 → 验收；自底向上并行消 sorry

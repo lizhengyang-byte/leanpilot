@@ -2,6 +2,31 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.4.0] - 2026-12-27
+
+论文检索与对齐：新增 `paper_search` 与 `paper_theorems`，可从 arXiv 论文的 LaTeX 源抽取可形式化定理清单并匹配候选 Mathlib 声明。工具总数 14，仍零第三方依赖。
+
+### 新增
+
+- **论文检索工具 `paper_search`**（`leanpilot/tools/papers.py`）
+  - `source=arxiv`：arXiv API `GET https://export.arxiv.org/api/query`，支持自然语言（自动包成 `all:"…"` 短语）、`ti:` / `au:` / `cat:` 等字段语法与 arXiv id；解析 Atom 返回标题、作者、年份、分类、链接、摘要
+  - `source=s2`：Semantic Scholar Graph API `/paper/search`；无密钥也可用，遇到 429 限流如实报告；可设 `SEMANTIC_SCHOLAR_API_KEY`
+  - `source=auto`（默认）：先 arXiv，未果再降级到 Semantic Scholar
+- **论文定理工具 `paper_theorems`**
+  - `target` 可为 arXiv id（如 `1510.03465`）、arxiv.org 链接或本地 `.tex` 文件；arXiv 论文自动下载 e-print 源（`https://arxiv.org/e-print/<id>`），解包支持 tar（gz / bz2 / xz）、单 gzip、纯 tex，纯 PDF 论文明确报错
+  - 抽取定理类环境：内置 theorem / lemma / proposition / corollary / definition / conjecture / claim / remark / example 及常见缩写，自动识别 `\newtheorem{env}{Display}` 自定义环境；返回序号、标题（含 `{\normalfont (Name) }` 写法）、label、行号、轻度清理后的陈述；跳过注释与 proof 体
+  - `match_mathlib=true`：对前 6 条定理用 LeanSearch 查候选 Mathlib 声明（名称 + 类型）
+  - `save_tex`：把合并后的 LaTeX 源保存到本地
+  - 环境变量 `LEANPILOT_ARXIV_API_URL` / `LEANPILOT_ARXIV_EPRINT_URL` / `LEANPILOT_S2_URL` 可覆盖地址
+- **接入**：`default_tools()` 纳入 `PAPER_TOOLS`；系统提示词补充论文形式化流程；`ui.summarize_tool` 支持两个新工具
+- **测试**：新增 `tests/test_papers.py` 18 项（id 提取、Atom / S2 解析、e-print 解包、LaTeX 清理与定理抽取、本地 .tex 工具入口与错误分支、2 项联网用例默认跳过）；`tests/test_cli_e2e.py` 工具集合更新为 14 个；总计 85 项（默认执行 81 项，4 项联网用例需 `LEANPILOT_ONLINE_TESTS=1`）
+
+### 验证
+
+- 联网实测：`LEANPILOT_ONLINE_TESTS=1 python3 -m unittest tests.test_papers` 18 项全部通过（含 arXiv 检索与 `1510.03465` 定理抽取）
+- 真机抽取 arXiv:1510.03465：识别 12 条定理类环境（Theorem 6、Lemma 5、Remark 1），标题、label、陈述清理正常；`match_mathlib` 返回 `Nat.primeCounting`、`Nat.infinite_setOf_prime_and_modEq`、`ArithmeticFunction.LSeries_vonMangoldt_eq`、`riemannZeta_ne_zero_of_one_le_re` 等候选（无直接对应 PNT 渐近式声明）
+- DeepSeek `deepseek-flash` 端到端：`paper_search`（arXiv 5 条）→ `paper_theorems`（match_mathlib=true，前 3 条定理 + 候选）→ 总结；用量 输入 8697 / 输出 319 tokens
+
 ## [0.3.0] - 2026-12-27
 
 定理检索与工具加固：新增 `lean_search`，补齐 `lean_step` 的替换模式，LSP 与子进程超时后不再残留卡死进程。
