@@ -62,7 +62,7 @@ class TestAgentLoop(unittest.TestCase):
             third_call_msgs = client.calls[2]["messages"]
             self.assertIn("1\thi", third_call_msgs[-1]["content"])
             # 工具定义已随请求发送
-            self.assertEqual(len(client.calls[0]["tools"]), 6)
+            self.assertEqual(len(client.calls[0]["tools"]), len(default_tools()))
             kinds = [e[0] for e in events]
             self.assertIn("tool_call", kinds)
             self.assertIn("tool_result", kinds)
