@@ -2,7 +2,7 @@
 
 - lean_build、lean_check：调用 lake / lean 命令，解析文本诊断
 - lean_diagnostics、lean_goal：走 Lean 自带 LSP（lean --server）
-- lean_step：临时插入 / 替换一行 tactic 试跑，取执行后的剩余目标与新增诊断（不写回原文件）
+- lean_step：临时插入一行 tactic 试跑，取执行后的剩余目标与新增诊断（不写回原文件）
 """
 
 from __future__ import annotations
