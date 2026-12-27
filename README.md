@@ -4,12 +4,13 @@
 
 从零编写，不基于任何现有 Coding Agent 框架或扩展包；运行时零第三方依赖（只用 Python 标准库）。
 
-当前版本 **v0.3.0**：内核六个工具（文件读写改、终端执行、联网检索），加 Lean 工具层六个工具（构检、诊断、目标、单步试跑、定理检索）。
+当前版本 **v0.4.0**：内核六个工具（文件读写改、终端执行、联网检索），Lean 工具层六个工具（构检、诊断、目标、单步试跑、定理检索），论文工具两个（论文检索、LaTeX 源定理清单与 Mathlib 候选匹配）。共十四个工具。
 
 ## 特性
 
 - **六个内置工具**：`read` / `write` / `edit` / `bash` / `web_search` / `web_fetch`
 - **Lean 工具层（六个）**：`lean_build` / `lean_check` / `lean_diagnostics` / `lean_goal` / `lean_step` / `lean_search`。前五个经 `lake` / `lean` 命令与 Lean 自带语言服务器（`lean --server`）工作，需本机已安装 Lean 4 工具链（推荐 elan，`lean` / `lake` 在 PATH 或 `~/.elan/bin`）；`lean_search` 走本地源码 + LeanSearch + Loogle，无需 Lean 环境
+- **论文工具（两个）**：`paper_search` / `paper_theorems`。检索走 arXiv（主）与 Semantic Scholar（备选）；定理抽取下载 arXiv LaTeX e-print 源（tar / gzip / 单 tex），解析 theorem / lemma / definition 等环境，可选 `match_mathlib=true` 用 LeanSearch 匹配候选 Mathlib 声明
 - **双接口**：OpenAI 兼容（`/chat/completions`，适用 DeepSeek、通义、Kimi、GLM、vLLM 等）与 Anthropic（`/v1/messages`）
 - **跨平台终端**：Linux / macOS 用 `bash`，Windows PowerShell 下自动改用 `powershell -Command`
 - **安全确认**：交互模式下 `write` / `edit` / `bash` / `lean_build` / `lean_check` 逐项询问；`-y` 跳过
@@ -82,7 +83,7 @@ export DEEPSEEK_API_KEY="sk-..."
 
 ```
 $ leanpilot
-LeanPilot v0.3.0 · 自研终端 AI 编程智能体（Lean 4 形式化证明）
+LeanPilot v0.4.0 · 自研终端 AI 编程智能体（Lean 4 形式化证明）
 模型 deepseek-chat · 工作目录 D:\lean-demo
 › 读一下 Demo.lean，把最后那个 sorry 补上，然后 lake build 验证
 ```
@@ -123,10 +124,14 @@ leanpilot -p "在 demo 目录新建 hello.txt 写入 hello，并读回来确认"
 | `lean_goal` | 取证明目标 | 位置为 1 起始的行、列；返回 `case … ⊢ …` 目标文本；无目标时明示 |
 | `lean_step` | 单步试跑 tactic | `mode=insert`（默认）把一行 tactic 临时插入指定行之后（缩进跟随该行，行尾为 `by` 多缩进 2 格）；`mode=replace` 用 tactic 替换该行（替换 `sorry` / `skip`）；返回执行后剩余目标与新增诊断，不写回原文件 |
 | `lean_search` | 定理检索 | `source=auto`（默认，先本地后在线）/ `local` / `leansearch` / `loogle`；返回定理名、类型、模块、文档、本地位置；在线失败逐级降级并报告原因 |
+| `paper_search` | 论文检索 | `source=auto`（默认，先 arXiv 后 Semantic Scholar）/ `arxiv` / `s2`；返回标题、作者、年份、链接、摘要；可选 `SEMANTIC_SCHOLAR_API_KEY`；地址可用 `LEANPILOT_ARXIV_API_URL` / `LEANPILOT_S2_URL` 覆盖 |
+| `paper_theorems` | 论文定理清单 | `target` 为 arXiv id / arxiv.org 链接 / 本地 `.tex`；自动下载 LaTeX e-print 源，抽取定理类环境（标题、label、行号、陈述）；`match_mathlib=true` 对前 6 条用 LeanSearch 给候选 Mathlib 声明；`save_tex` 可保存合并源码；仅支持有 LaTeX 源的论文，纯 PDF 如实报错 |
 
 Lean 工具说明：LSP 会话按项目根目录复用，按文件内容哈希判断是否重新同步；请求或文件处理超时后自动关闭会话进程，下次调用重启。首次打开大工程（如依赖 Mathlib）需等依赖编译缓存就绪，否则会提示超时并建议先 `lean_build` 或 `lake exe cache get`。`lean_build` / `lean_check` 超时后连同子进程一并终止。
 
 `lean_search` 说明：本地检索扫描当前目录（及 `LEANPILOT_MATHLIB_PATH` 或 `.lake/packages/mathlib/Mathlib`）的 `.lean` 声明，6 秒预算，跳过 `.lake` / `.git` 等目录；LeanSearch 用 `POST https://leansearch.net/search`，Loogle 用 `GET https://loogle.lean-lang.org/json?query=...`；地址可用 `LEANPILOT_LEANSEARCH_URL` / `LEANPILOT_LOOGLE_URL` 覆盖。
+
+`paper_theorems` 说明：e-print 下载地址 `https://arxiv.org/e-print/<id>`（`LEANPILOT_ARXIV_EPRINT_URL` 可覆盖）；解包支持 tar（gz / bz2 / xz）、单 gzip、纯 tex；只提供 PDF 的论文报错。定理陈述经轻度清理（去 `\label` / `\cite` / 字体命令，保留数学记号），开头 `{\normalfont (Name) }` 形式的定理名会被识别为标题。
 
 ## 项目结构
 
@@ -146,8 +151,9 @@ leanpilot/
 │       ├── bash.py       bash / PowerShell
 │       ├── web.py        web_search / web_fetch
 │       ├── lean.py       lean_build / lean_check / lean_diagnostics / lean_goal / lean_step
-│       └── lean_search.py  lean_search（本地 / LeanSearch / Loogle）
-├── tests/            67 项测试（Lean 集成测试需本机 Lean，2 项联网用例默认跳过）
+│       ├── lean_search.py  lean_search（本地 / LeanSearch / Loogle）
+│       └── papers.py     paper_search / paper_theorems（arXiv / S2 / LaTeX 解析）
+├── tests/            85 项测试（Lean 集成测试需本机 Lean，4 项联网用例默认跳过）
 ├── docs/ROADMAP.md   版本路线图
 └── CHANGELOG.md      变更记录
 ```
@@ -164,9 +170,9 @@ python -m unittest discover -s tests -v
 
 - **v0.1** 内核：六工具 + 双接口 + 交互/单次两种模式 + token 用量显示
 - **v0.2** Lean 工具层：`lean_build`、`lean_check`、`lean_diagnostics`、`lean_goal`、`lean_step`
-- **v0.3（当前）** 定理检索：`lean_search`（本地源码 + LeanSearch + Loogle）；待补 Mathlib 常驻索引、Lean State Search
-- **v0.4（下一步）** 论文检索：arXiv / Semantic Scholar，LaTeX 源解析，论文符号与 Mathlib 类型对照
-- **v0.5** 长程编排：blueprint 蓝图、多角色分工、断点续传、独立验证门
+- **v0.3** 定理检索：`lean_search`（本地源码 + LeanSearch + Loogle）；待补 Mathlib 常驻索引、Lean State Search
+- **v0.4（当前）** 论文检索与对齐：`paper_search`（arXiv / Semantic Scholar）、`paper_theorems`（LaTeX 源定理清单、候选 Mathlib 声明匹配）
+- **v0.5（下一步）** 长程编排：blueprint 蓝图、多角色分工、断点续传、独立验证门
 
 详见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
