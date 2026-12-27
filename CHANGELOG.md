@@ -2,6 +2,30 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.7.0] - 2026-12-27
+
+终端体验打磨与项目收尾：界面配色与图标重做、思考进度动画、确认回车放行、Tab 补全与历史记录。工具总数仍 16，零第三方依赖不变。
+
+### 新增
+
+- **界面重做**（`leanpilot/ui.py`）
+  - 真彩 / 256 色柔和配色（accent / ok / err / warn / violet），`NO_COLOR` 与 `TERM=dumb` 自动退回纯文本，非 UTF-8 终端退回 ASCII 图标
+  - 圆角启动横幅：版本、模型、接口、密钥掩码、地址、目录、就绪工具数、快捷键提示；新增 `divider()` 分隔线
+  - 工具结果首行按结果判定带图标：✓ 通过 / ✗ 失败（标红）/ ⎿ 普通；超长输出保留首尾并标总行数
+- **流畅度**
+  - `ui.Spinner`：模型思考期间显示旋转进度动画与耗时（后台线程写 stderr；非终端或 `NO_COLOR` 自动静默，停止时清行）
+  - 智能体每次请求模型前发出 `thinking` 事件（`leanpilot/agent.py`），命令行据此启停动画（`leanpilot/cli.py`）
+  - 交互模式接入 `readline`：历史记录存 `~/.leanpilot/history`（保留 200 条），输入 `/` 后 Tab 补全命令；无 readline 环境静默跳过
+  - 变更确认提示改为 `[回车/y] 允许 · [n] 拒绝 · [a] 全部允许`，回车即放行
+  - `/help` 补充操作小技巧
+- **测试**：新增 `tests/test_ui.py` 10 项（工具摘要、配色开关、横幅、结果图标判定与截断、ASCII 回退、思考动画启停与静默、确认询问）；总计 120 项（4 项联网默认跳过）
+
+### 验证
+
+- `python3 -m unittest discover -s tests`：120 项通过（skipped=4）
+- DeepSeek `deepseek-flash` 端到端（`/tmp/lp_demo_v07`，`-p` 单次模式）：read Proofs.lean 后正确汇报 add_zero / mul_one 两条定理；1 次工具调用，输入 9505 / 输出 85 tokens
+- 项目收尾：v0.7.0 为最终打磨版本
+
 ## [0.6.0] - 2026-12-27
 
 稳健性与工程级验收打磨：模型接口瞬态错误重试、智能体重复调用护栏、`lean_verify` 工程级验收（多文件蓝图一次终验）、交互 `/status`。工具总数仍 16，零第三方依赖不变。
