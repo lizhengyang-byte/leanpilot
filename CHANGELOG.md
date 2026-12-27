@@ -2,6 +2,31 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)，格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/)。
 
+## [0.3.0] - 2026-12-27
+
+定理检索与工具加固：新增 `lean_search`，补齐 `lean_step` 的替换模式，LSP 与子进程超时后不再残留卡死进程。
+
+### 新增
+
+- **定理检索工具 `lean_search`**（`leanpilot/tools/lean_search.py`）
+  - `source=leansearch`：LeanSearch 新接口 `POST https://leansearch.net/search`（旧 `/api/search` 已 404），按自然语言描述返回定理名、类型、模块、文档；可用 `LEANPILOT_LEANSEARCH_URL` 覆盖地址
+  - `source=loogle`：`GET https://loogle.lean-lang.org/json?query=...`，按名称或类型签名检索；服务返回空对象（索引未就绪）时明确报错、不伪造结果；可用 `LEANPILOT_LOOGLE_URL` 覆盖地址
+  - `source=local`：扫描项目目录（及 `LEANPILOT_MATHLIB_PATH` 或 `.lake/packages/mathlib/Mathlib`）内 `.lean` 声明，按名称 / 关键词 / 签名片段匹配，离线可用；6 秒预算、跳过 `.lake`/`.git` 等目录
+  - `source=auto`（默认）：先本地，未命中依次 LeanSearch、Loogle，逐级降级并报告失败原因
+- **`lean_step` 新增 `mode` 参数**：`insert`（默认，插入到该行之后）/ `replace`（用 tactic 替换该行，用于替换 `sorry`、`skip`）；插入模式下若遇到 `No goals to be solved` 附带提示改用 `replace`
+- **测试**：新增 `tests/test_lean_search.py`（声明解析、匹配排序、LeanSearch / Loogle 返回解析、联网用例默认跳过）；`tests/test_lean.py` 增补 `replace` 模式与提示用例；总计 67 项（默认执行 65 项，2 项联网用例需 `LEANPILOT_ONLINE_TESTS=1`）
+
+### 变更
+
+- Lean LSP：请求或文件处理超时后主动关闭会话进程，下次调用自动重启，不再复用卡死会话
+- `lean_build` / `lean_check`：子进程独立进程组运行，超时连同子进程（lean）一并终止，不留孤儿进程
+- 系统提示词补充 `lean_search` 用法与「找定理先查 lean_search」纪律
+
+### 验证
+
+- LeanSearch 真机返回 3 条（`Even.add` 等），`auto` 在空工程自动降级到 LeanSearch 成功；Loogle 当前返回 `{}`，工具报告 `ValueError: Loogle 返回缺少 hits 字段` 并正常结束
+- DeepSeek `deepseek-flash` 端到端：`read` → `lean_search`（auto 命中 LeanSearch）→ `lean_step`（`mode=replace` 试跑 `exact Nat.mul_comm a b`，无剩余目标、无错误）→ `edit` → `lean_check` 通过；用量 输入 22096 / 输出 556 tokens
+
 ## [0.2.0] - 2026-12-27
 
 Lean 工具层：智能体可直接看见证明状态，不再只靠整文件 `lake build`。仍为零第三方依赖，仅用 Python 标准库。
@@ -20,7 +45,7 @@ Lean 工具层：智能体可直接看见证明状态，不再只靠整文件 `l
   - 自动在 PATH 与 `~/.elan/bin` 中查找 `lean` / `lake`
 - **系统提示词**：补充 Lean 工具说明与标准流程（read → edit → lean_step → lean_check / lean_build）
 - **确认闸门**：`lean_build`、`lean_check` 与 write / edit / bash 同列，交互模式需确认
-- **测试**：新增 12 项 Lean 测试（解析单测 + 真实 Lean 4 集成测试，未安装 Lean 自动跳过）；总计 59 项
+- **测试**：新增 12 项 Lean 解析单测 + 真实 Lean 4 集成测试（未安装 Lean 自动跳过）；总计 59 项
 
 ### 验证
 

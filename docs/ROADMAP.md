@@ -19,14 +19,14 @@
 - `lean_goal`：取指定位置的证明目标（`$/lean/plainGoal`）
 - `lean_step`：临时插入一行 tactic 试跑，取执行后剩余目标与新增诊断（不写回原文件）
 - 验收：59 项测试通过（含真实 Lean 4 集成测试）；DeepSeek `deepseek-flash` 端到端消 sorry 闭环跑通（read → lean_step → edit → lean_check，输入 13368 / 输出 350 tokens）
-- 遗留：20 题基准 ≥ 60% 无 sorry 通过，列入 v0.2.1 补测
+- 遗留：20 题基准按用户决定不做（主线是打磨工具，不以解题数量为目标）；v0.2 验收以 59 项测试 + DeepSeek 真机消 sorry 闭环为准
 
-## v0.3 —— 定理检索
+## v0.3 —— 定理检索（部分完成，v0.3.0）
 
-- 本地 Mathlib 索引（ripgrep）
-- Loogle（按类型签名）、LeanSearch（自然语言）、Lean State Search（按当前目标找前提）
-- 检索结果结构化回传，控制上下文占用
-- 验收：通过率再提 10–15 个点，平均检索轮次下降
+- 本地源码检索：`.lean` 声明解析，名称 / 关键词 / 签名片段匹配，6 秒预算（已做，`source=local`）
+- LeanSearch 语义检索：新接口 `POST https://leansearch.net/search`（已做，`source=leansearch`）
+- Loogle：`GET /json?query=` 客户端已做（`source=loogle`）；服务端 2026-12-27 起返回 `{}`（索引未就绪），工具自动报因降级
+- 待补：Mathlib 全量本地索引常驻（当前为按需扫描）；Lean State Search（按当前目标找前提）；检索命中率度量（需 Mathlib 工程环境）
 
 ## v0.4 —— 论文检索与对齐
 
